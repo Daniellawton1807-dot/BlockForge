@@ -61,9 +61,9 @@ const ordinal = n => n + (n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !=
 const ago = days => new Date(Date.now() - days * 86400000);
 const named = d => ordinal(d.getUTCDate()) + " " + d.toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" }) + " " + d.getUTCFullYear();
 
-function fakeSonarr({ queued = [], uploaded = [0, 1], monitored = true } = {}) {
+function fakeSonarr({ queued = [], uploaded = [0, 1], monitored = true, days = [0, 1, 4] } = {}) {
   const calls = { releaseSearches: 0, grabs: [], saved: null };
-  const days = [0, 1, 4];   // aired today, yesterday and four days ago; the first two are on the indexer
+  // by default: aired today, yesterday and four days ago; the first two are on the indexer
   const episodes = days.map((n, i) => ({ id: 100 + i, seriesId: 35, seasonNumber: 42, episodeNumber: 200 - i, airDate: ago(n).toISOString().slice(0, 10), monitored: true, hasFile: false }));
   const releases = uploaded.map(i => rel("EastEnders " + named(ago(days[i])) + "  1080 (Deep71)[1337X]", { guid: "g" + i }));
   const bridge = async request => {
@@ -113,4 +113,11 @@ test("rule: off switch", async () => {
     assert.equal(fake.calls.grabs.length, 0);
     assert.equal(fake.calls.releaseSearches, 0);
   } finally { globalThis.fetch = originalFetch; }
+});
+
+test("rule: more readable episodes than one run takes: the rest are tried again next run, not put on a wait", async () => {
+  const { calls, episodes } = await run({ days: [0, 1, 2, 3, 4, 5], uploaded: [0, 1, 2, 3, 4, 5] });
+  assert.equal(calls.grabs.length, 4);
+  assert.deepEqual(Object.keys(calls.saved.dailyTried), [], "nothing left waiting: " + Object.keys(calls.saved.dailyTried).join());
+  assert.equal(episodes.length, 6);
 });

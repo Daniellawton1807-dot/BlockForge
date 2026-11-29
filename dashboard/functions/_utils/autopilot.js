@@ -460,9 +460,11 @@ export async function runAutopilot(env, trigger) {
             grabs--; got.add(pick.episode.id);
             log("dailyDates", show.title + " " + label(pick.episode.airDate), "Sonarr couldn't read the date in \"" + String(pick.release.title).replace(/\s+/g, " ").trim() + "\", so Autopilot told it which episode it is and grabbed it.", service);
           }
-          for (const e of wanted) {   // nothing readable yet (or not uploaded yet): wait longer each time
+          const found = new Set(picks.map(p => p.episode.id));
+          for (const e of wanted) {   // nothing readable yet (or not uploaded yet): wait longer each time. One that has a release but didn't fit in this run's limit is tried again next run.
             const key = service.key + ":" + e.id;
             if (got.has(e.id)) { delete state.dailyTried[key]; continue; }
+            if (found.has(e.id)) continue;
             const t = state.dailyTried[key] || { tries: 0 };
             t.tries++; t.next = now + DAILY_RETRY[Math.min(t.tries - 1, DAILY_RETRY.length - 1)];
             state.dailyTried[key] = t;
