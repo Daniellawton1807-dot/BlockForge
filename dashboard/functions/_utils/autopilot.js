@@ -130,7 +130,7 @@ async function queueOf(env, service) {
     const messages = (Array.isArray(r.statusMessages) ? r.statusMessages : []).flatMap(m => [m?.title, ...(Array.isArray(m?.messages) ? m.messages : [])])
       .concat(r.errorMessage ? [r.errorMessage] : []).filter(Boolean).map(m => String(m).slice(0, 300));
     return {
-      service, id: Number(r.id), downloadId: String(r.downloadId || "").toLowerCase(), protocol: String(r.protocol || ""),
+      service, id: Number(r.id), downloadId: String(r.downloadId || "").toLowerCase(), rawDownloadId: String(r.downloadId || ""), protocol: String(r.protocol || ""),
       title: name ? String(name).slice(0, 160) + code : String(r.title || "Download").slice(0, 200), release: String(r.title || ""),
       state: String(r.trackedDownloadState || "").toLowerCase(), health: String(r.trackedDownloadStatus || "").toLowerCase(),
       status: String(r.status || "").toLowerCase(), episodeId: Number(r.episodeId) || 0, movieId: Number(r.movieId) || 0,
@@ -153,7 +153,8 @@ async function removeFromQueue(env, record, { blocklist, redownload }) {
 // Manual Import done by Autopilot: only files it can match with certainty (the queue entry's own episode or film, or the S01E02 in the
 // file name against that download's episodes). Returns how many files it imported; the rest is left for the person.
 export async function manualImport(env, group) {
-  const { service, downloadId } = group[0], tv = service.type === "tv";
+  const { service } = group[0], tv = service.type === "tv";
+  const downloadId = group[0].rawDownloadId || group[0].downloadId;   // Sonarr looks a torrent up by its hash exactly as it stores it (upper case); the lower-cased copy finds nothing
   const found = await arrCall(env, service, "api/v3/manualimport?downloadId=" + encodeURIComponent(downloadId) + "&filterExistingFiles=false");
   const files = (Array.isArray(found) ? found : []).filter(c => VIDEO.test(String(c.path || "")) && !/(^|[\\/._ -])sample([\\/._ -]|$)/i.test(String(c.path || "")) && Number(c.size) > 20e6);
   if (!files.length) return 0;
