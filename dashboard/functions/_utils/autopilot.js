@@ -4,6 +4,7 @@
 // over the private ARR_BRIDGE binding. It never deletes library files: it only removes queue items.
 import { arrCall, arrServiceStatus, arrServices } from "./arr.js";
 import { notify } from "./notify.js";
+import { MAX_PER_RUN as DAILY_MAX, RETRY_AFTER as DAILY_RETRY, grabBody, pickReleases, wantedEpisodes } from "./dailydates.js";
 
 const BRIDGE = "ARR_BRIDGE";
 const DEFAULT_QBITTORRENT_URL = "https://qb.danielvault.uk";
@@ -17,9 +18,10 @@ export const RULES = {
   retryFailed: { title: "Retry failed downloads with another release", detail: "When a download fails (a broken Usenet file, an archive that won't unpack, a dead torrent) Autopilot works out why, blocklists that release and tries a different one, up to 3 releases in all. If those fail too, or no other release exists, it stops and tries again later as more releases appear. A failed upgrade attempt on something you already have is just ignored." },
   autoImport: { title: "Import stuck downloads by itself", detail: "When Sonarr/Radarr can't tell which episode or film a finished download is, Autopilot does the Manual Import for you: it matches files to the episode in the queue (or by the S01E02 in the file name) and imports them. Locked or unreachable files are retried. Only what it can't match safely is listed under Needs you." },
   research: { title: "Search again for missing episodes", detail: "Monitored episodes and films that aired but never downloaded are searched again after 1 hour, 6 hours and a day, then less often (3 days, then weekly)." },
+  dailyDates: { title: "Read daily shows named by date", detail: "Some uploaders name a daily show by its date with a suffix (\"EastEnders 26th Nov 2026\"), which Sonarr can't read and rejects. For monitored daily shows, Autopilot looks for episodes that aired in the last two weeks and are missing, reads the date from those release names, and tells Sonarr which episode each one is." },
   upgrade: { title: "Upgrade the library overnight", detail: "Each night (3–5 am) up to 10 episodes and 2 films below your quality target are searched for a better copy, a few at a time so downloads never pile up. Anything tried waits three weeks before its next turn." }
 };
-export const DEFAULT_SETTINGS = { rules: { stalled: true, importBlocked: true, autoImport: true, retryFailed: true, research: true, upgrade: true }, stallMinutes: 30 };
+export const DEFAULT_SETTINGS = { rules: { stalled: true, importBlocked: true, autoImport: true, retryFailed: true, research: true, dailyDates: true, upgrade: true }, stallMinutes: 30 };
 const UPGRADE_EPISODES = 10, UPGRADE_FILMS = 2, UPGRADE_RETRY = 21 * 24 * HOUR, UPGRADE_HOURS = [3, 4, 5], UPGRADE_BUSY_QUEUE = 5;
 export const STALL_CHOICES = [15, 30, 60, 120, 240];
 
@@ -47,6 +49,7 @@ export async function loadState(env) {
     failSeen: Array.isArray(state.failSeen) ? state.failSeen : null,
     redownloadOff: state.redownloadOff && typeof state.redownloadOff === "object" ? state.redownloadOff : {},
     importTried: state.importTried && typeof state.importTried === "object" ? state.importTried : {},
+    dailyTried: state.dailyTried && typeof state.dailyTried === "object" ? state.dailyTried : {},
     push: state.push && typeof state.push === "object" ? state.push : {},
     lastRun: state.lastRun || null
   };
@@ -429,6 +432,45 @@ export async function runAutopilot(env, trigger) {
   }
   // forget back-off for things that turned up (or stopped being wanted); keep it when the rule is off or a lookup failed
   if (rules.research && !notes.length) for (const key of Object.keys(state.backoff)) if (!stillMissing.has(key)) delete state.backoff[key];
+
+  // 3b. daily shows named by date ("EastEnders 26th Nov 2026"): Sonarr can't read those, so read the date here and say which episode it is
+  if (rules.dailyDates) {
+    const today = new Date(now).toISOString().slice(0, 10);
+    const label = iso => new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+    let grabs = DAILY_MAX;
+    for (const service of services.filter(s => s.type === "tv")) {
+      try {
+        const shows = (await arrCall(env, service, "api/v3/series")).filter(s => s.seriesType === "daily" && s.monitored).slice(0, 3);
+        const queuedIds = new Set(queue.filter(r => r.service.key === service.key && r.episodeId).map(r => r.episodeId));
+        for (const show of shows) {
+          if (!grabs) break;
+          const episodes = await arrCall(env, service, "api/v3/episode?seriesId=" + show.id);
+          const tried = Object.fromEntries((Array.isArray(episodes) ? episodes : []).map(e => [e.id, state.dailyTried[service.key + ":" + e.id] || {}]));
+          const wanted = wantedEpisodes(episodes, { today, now, queuedIds, tried });
+          if (!wanted.length) continue;
+          const picks = [];
+          for (const season of [...new Set(wanted.map(e => e.seasonNumber))]) {
+            const releases = await arrCall(env, service, "api/v3/release?seriesId=" + show.id + "&seasonNumber=" + season);   // what the Interactive Search button runs
+            picks.push(...pickReleases(releases, show, wanted.filter(e => e.seasonNumber === season)));
+          }
+          const got = new Set();
+          for (const pick of picks.slice(0, grabs)) {
+            await arrCall(env, service, "api/v3/release", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(grabBody(show, pick)) });
+            grabs--; got.add(pick.episode.id);
+            log("dailyDates", show.title + " " + label(pick.episode.airDate), "Sonarr couldn't read the date in \"" + String(pick.release.title).replace(/\s+/g, " ").trim() + "\", so Autopilot told it which episode it is and grabbed it.", service);
+          }
+          for (const e of wanted) {   // nothing readable yet (or not uploaded yet): wait longer each time
+            const key = service.key + ":" + e.id;
+            if (got.has(e.id)) { delete state.dailyTried[key]; continue; }
+            const t = state.dailyTried[key] || { tries: 0 };
+            t.tries++; t.next = now + DAILY_RETRY[Math.min(t.tries - 1, DAILY_RETRY.length - 1)];
+            state.dailyTried[key] = t;
+          }
+        }
+      } catch (error) { notes.push(service.name + ": " + error.message); }
+    }
+    for (const key of Object.keys(state.dailyTried)) if ((state.dailyTried[key].next || 0) < now - 30 * 24 * HOUR) delete state.dailyTried[key];
+  }
 
   // 4. overnight upgrades: a few titles below the quality target each night, worked through over the weeks
   const london = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date(now));

@@ -146,6 +146,11 @@ downloads get the same buttons. Rules:
   are ignored; a failed upgrade attempt on something already in the library is ignored too (and hidden on the Downloads page).
 - *Re-search:* monitored, aired, missing episodes/films → `EpisodeSearch`/`MoviesSearch` after 1 h, 6 h, 1 day, 3 days,
   then weekly; at most 10 per instance per run. At most 6 queue removals per run. Library files are never deleted.
+- *Daily shows by date* (`functions/_utils/dailydates.js`, step 3b of `runAutopilot`): uploaders such as Deep71 on 1337x name a daily show "EastEnders 26th Nov 2026 1080", which
+  Sonarr reads as season 20 and rejects as "Unknown Series" (episode search finds nothing, season search lists them all rejected). For *monitored* `seriesType: daily` series
+  Autopilot takes the missing episodes that aired in the last 14 days, runs the season release search, reads the date after the show's name, and POSTs `api/v3/release` with
+  `shouldOverride`, `seriesId`, `episodeIds`, quality and language (Sonarr 4.0.19 accepts this, it is what Interactive Search's override does). The existing *Auto import* rule then imports
+  the file if Sonarr cannot. At most 4 per run; episodes with nothing readable yet wait 3 h, 6 h, 1 day, 3 days (`dailyTried`). Tests: `dashboard/tests/dailydates.test.mjs`.
 - State (rule switches, last 150 log entries, back-off) is one JSON value in KV, read and written through the bridge
   (`x-homebase-service: autopilot`, paths `state` GET/PUT and `verify`). The Worker has no public route, so only Pages reaches it.
 - The cron needs the Worker secret `AUTOPILOT_TOKEN`; without it the schedule does nothing.
