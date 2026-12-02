@@ -158,8 +158,8 @@
         pushLog(e);
         window.dispatchEvent(new CustomEvent("jarvis:tool", { detail: e.tool }));  // lights the tool up in the brain
         if (e.tier >= 2) openAction(e);
-        // only the device that gave the command speaks, and it speaks before the action happens
-        if (e.tier >= 2 && turnOpen) acknowledge();
+        // only the device that gave the command speaks, and it speaks before the action happens; a slow look-up gets "let me check"
+        if (turnOpen && (e.tier >= 2 || e.slow)) acknowledge(e.tier >= 2 ? "act" : "look");
         break;
       case "step": pushLog(e); addStep(e.text); break;
       case "result": pushLog(e); break;
@@ -247,22 +247,31 @@
   let voiceRefused = false, speaking = false, voiceOn = store.get("jarvis.voice") !== "off", unlocked = false, speechQueue = [], speechToken = 0;
   let followUps = 0;  // times it's opened the mic by itself since he last started a command
   let askedBack = false, serverAddress = "sir", address = store.get("jarvis.name") || serverAddress, turnOpen = false, acked = false, ackClips = [], ackNext = 0, ackLoading = false;
-  const ACK_LINES = ["Right away", "Certainly", "At once"];
+  const ACK_LINES = ["Right away", "Certainly", "At once"], LOOK_LINES = ["Let me check", "One moment", "Looking into it"];
+  let lookClips = [], lookNext = 0;
   /* Clips fetched ahead, so the acknowledgement plays with no trip to the server. They're cached there, so this costs nothing after the first time. */
   async function loadAcks() {
     if (ackLoading || ackClips.length || !voiceOn) return;
     ackLoading = true;
-    for (const line of ACK_LINES) {
-      const r = await api("tts", { text: line + ", " + address + "." });
-      if (!r.ok) return;
-      const audio = await fetch("/api/jarvis/tts/" + r.data.id).catch(() => null);
-      if (audio && audio.ok) ackClips.push(URL.createObjectURL(await audio.blob()));
+    for (const [lines, clips] of [[ACK_LINES, ackClips], [LOOK_LINES, lookClips]]) {
+      for (const line of lines) {
+        const clip = await fetchClip(line + ", " + address + ".");
+        if (!clip) return;
+        clips.push(clip);
+      }
     }
   }
-  function acknowledge() {
-    if (acked || !voiceOn || !ackClips.length) return;
+  async function fetchClip(text) {
+    const r = await api("tts", { text });
+    if (!r.ok) return null;
+    const audio = await fetch("/api/jarvis/tts/" + r.data.id).catch(() => null);
+    return audio && audio.ok ? URL.createObjectURL(await audio.blob()) : null;
+  }
+  function acknowledge(kind) {
+    const clips = kind === "look" ? lookClips : ackClips;
+    if (acked || !voiceOn || !clips.length) return;
     acked = true;
-    speechQueue.unshift({ clip: ackClips[ackNext++ % ackClips.length] });
+    speechQueue.unshift({ clip: kind === "look" ? clips[lookNext++ % clips.length] : clips[ackNext++ % clips.length] });
     if (!speaking) nextSpeech();
   }
   function unlockAudio() {
@@ -279,7 +288,13 @@
   function warnVoice(text) { $("voiceWarn").hidden = !text; $("voiceWarn").textContent = text || ""; }
   function say(text, onStart) {
     if (!voiceOn || !text) { if (onStart) onStart(); return; }
-    speechQueue.push(onStart ? { text, onStart } : text);
+    // a long answer starts with its first sentence at once; the rest is fetched meanwhile and follows on (Daniel, 2026-12-02)
+    const cut = text.length > 160 ? text.slice(40).search(/[.!?]\s/) : -1;
+    if (cut >= 0) {
+      const first = text.slice(0, 40 + cut + 1), rest = text.slice(40 + cut + 2).trim();
+      speechQueue.push({ text: first, onStart });
+      if (rest) speechQueue.push({ text: rest, lazy: fetchClip(rest) });
+    } else speechQueue.push(onStart ? { text, onStart } : text);
     if (!speaking) nextSpeech();
   }
   function stopSpeech() {
@@ -305,6 +320,12 @@
     const token = ++speechToken;
     let started = false;
     const onStart = () => { if (!started && token === speechToken) { started = true; if (item.onStart) item.onStart(); } };
+    if (item.lazy) {  // fetched while the sentence before it played
+      const clip = await item.lazy;
+      if (token !== speechToken) return;
+      if (!clip) return browserVoice(item.text, token, "ElevenLabs failed", onStart);
+      item.clip = clip;
+    }
     if (item.clip) {
       player.onplaying = onStart;
       player.onended = player.onerror = () => { if (token === speechToken) nextSpeech(); };
