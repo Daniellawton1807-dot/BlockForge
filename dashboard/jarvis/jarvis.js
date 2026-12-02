@@ -252,6 +252,34 @@
      It plays ElevenLabs as the audio arrives; if that fails, the browser's own voice takes over and the page says so. */
   const SILENCE = "data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4Ljc2LjEwMAAAAAAAAAAAAAAA//tQxAADB8AhSmxhIIEVCSiJrDCQBTcu3UrAIwUdkRgQbFAZC1CQEwTJ9mjRvBA4UOLD8nKVOWfh+UlK3z/177OXrfOdKl7pyn3Xf//WreyTRUoAWgBgkOAGbZHBgG1OF6zM82DWbZaUmMBptgQhGjsyYqc9ae9XFz280948NMBWInljyzsNRFLPWdnZGWrddDsjK1unuSrVN9jJsK8KuQtQCtMBjCEtImISdNKJOopIpBFpNSMbIHCSRpRR5iakjTiyzLhchUUBwCgyKiweBv/7UsQbg8isVNoMPMjAAAA0gAAABEVFGmgqK////9bP/6XCykxBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqq";
   const player = new Audio();
+  /* One sound channel for the whole page (Daniel, 2026-12-02: "the popping sound"): every audio context opened or closed switches the
+     speakers on or off, which pops. The mic, the chime, the reactor and (not on iPhone) his voice share this one, opened at the first
+     tap and never closed. On iPhone his voice stays on the audio element (routing it can silence it) and Safari is told up front that
+     the page plays and records, so it doesn't flip the phone's sound between the two. */
+  const APPLE_TOUCH = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  let soundCtx = null, voiceRouted = false;
+  function sound() {
+    if (!soundCtx || soundCtx.state === "closed") {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      soundCtx = new Ctx();  // the device's own rate: forcing 16 kHz can restart its audio hardware, which you can hear
+    }
+    if (soundCtx.state === "suspended") soundCtx.resume().catch(() => {});
+    if (!voiceRouted && !APPLE_TOUCH && soundCtx.state === "running") {  // his voice through it too, and the reactor reads it there
+      try {
+        const analyser = soundCtx.createAnalyser();
+        analyser.fftSize = 512;
+        soundCtx.createMediaElementSource(player).connect(analyser);
+        analyser.connect(soundCtx.destination);
+        if (window.jarvisReactor && window.jarvisReactor.analyser) window.jarvisReactor.analyser(analyser);
+      } catch (e) { console.debug("voice stays on its own:", e && e.name); }
+      voiceRouted = true;
+    }
+    return soundCtx;
+  }
+  function recordingSession() {  // iPhone: one audio mode for listening and speaking
+    try { if (APPLE_TOUCH && navigator.audioSession && navigator.audioSession.type !== "play-and-record") navigator.audioSession.type = "play-and-record"; }
+    catch { /* older Safari: it picks the mode itself */ }
+  }
   let paused = null;  // his reply, paused while someone talks over him
   let voiceRefused = false, speaking = false, voiceOn = store.get("jarvis.voice") !== "off", unlocked = false, speechQueue = [], speechToken = 0;
   let followUps = 0;  // times it's opened the mic by itself since he last started a command
@@ -286,6 +314,7 @@
   function unlockAudio() {
     if (unlocked || speaking) return;
     unlocked = true; voiceRefused = false;
+    if (!APPLE_TOUCH) { try { sound(); } catch { /* the element alone still works */ } }
     player.src = SILENCE;
     player.play().catch(e => { if (e.name === "NotAllowedError") unlocked = false; });
   }
@@ -326,6 +355,7 @@
       return;
     }
     setSpeaking(true);
+    if (soundCtx && soundCtx.state === "suspended") soundCtx.resume().catch(() => {});
     if (window.jarvisReactor) window.jarvisReactor.speaking(player, text || (item && item.text) || "");
     const token = ++speechToken;
     let started = false;
@@ -1238,7 +1268,7 @@
   let bargeRatio = BARGE_RATIOS[store.get("jarvis.talkover") || "normal"] ?? 8;
   const WAKE_LEVELS = { low: 0.65, normal: 0.5, high: 0.35 };
   let wakeOn = store.get("jarvis.wake") === "on", mic = null, worker = null, wakeReady = false, recording = null;
-  let guardTimer = null, preroll = [], noise = 0.003, wakeLock = null, lastWake = 0, chimeCtx = null, spokeLast = false, loudFor = 0;
+  let guardTimer = null, preroll = [], noise = 0.003, wakeLock = null, lastWake = 0, spokeLast = false, loudFor = 0;
   let vadReady = false, workerWake = false;  // Silero loaded in the worker; the worker is listening for the wake word (not only detecting speech)
   /* The device's own speech recognition (Daniel, 2026-11-12): on his iPhone that's Apple's, which already hears him through the noise; in
      Chrome it's Google's. Used when he taps the mic or Jarvis is waiting for an answer, alongside the recording, which goes to the server
@@ -1267,13 +1297,13 @@
   }
   function chime() {
     try {
-      chimeCtx = chimeCtx || new AudioContext();
-      chimeCtx.resume();
+      const c = sound();
       [[660, 0], [880, 0.09]].forEach(([freq, at]) => {
-        const osc = chimeCtx.createOscillator(), gain = chimeCtx.createGain(), start = chimeCtx.currentTime + at;
-        osc.frequency.value = freq; osc.connect(gain); gain.connect(chimeCtx.destination);
-        gain.gain.setValueAtTime(0.12, start); gain.gain.exponentialRampToValueAtTime(0.001, start + 0.12);
-        osc.start(start); osc.stop(start + 0.13);
+        const osc = c.createOscillator(), gain = c.createGain(), start = c.currentTime + 0.02 + at;
+        osc.frequency.value = freq; osc.connect(gain); gain.connect(c.destination);
+        gain.gain.setValueAtTime(0, start); gain.gain.linearRampToValueAtTime(0.12, start + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.12); gain.gain.linearRampToValueAtTime(0, start + 0.13);
+        osc.start(start); osc.stop(start + 0.14);
       });
     } catch { /* the chime is a nicety */ }
   }
@@ -1286,25 +1316,28 @@
   // iOS asks permission every time the mic is opened, and a Home Screen app has no "always allow". Stopping and starting it is also
   // what you hear, so there the mic stays open once allowed, and is only ever sent anywhere while listening for a command or the wake word.
   const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  let workletLoaded = false;
   function micAlive() { return mic && mic.stream.getAudioTracks().some(t => t.readyState === "live"); }
   async function openMic() {
     if (micAlive()) return true;
     closeMic();
     if (!navigator.mediaDevices || !window.AudioWorkletNode) { $("said").textContent = "This browser can't use the microphone here. Type your command instead."; return false; }
-    let stream, ctx;
+    let stream;
     try {
+      recordingSession();
+      const ctx = sound();  // opened by this tap, if it wasn't already
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
-      ctx = new AudioContext();  // the device's own rate: forcing 16 kHz can restart its audio hardware, which you can hear
-      await ctx.audioWorklet.addModule("wake-capture.js?v=2");
+      if (!workletLoaded) { await ctx.audioWorklet.addModule("wake-capture.js?v=2"); workletLoaded = true; }
       const node = new AudioWorkletNode(ctx, "wake-capture", { numberOfOutputs: 0 });
-      ctx.createMediaStreamSource(stream).connect(node);
+      const source = ctx.createMediaStreamSource(stream);
+      source.connect(node);
       node.port.onmessage = e => onBlock(e.data);
-      mic = { stream, ctx, node };
+      mic = { stream, ctx, node, source };
       ctx.resume().catch(() => {});
       return true;
     } catch (error) {
+      console.warn("microphone:", error && error.name, error && error.message);
       if (stream) stream.getTracks().forEach(t => t.stop());
-      if (ctx) ctx.close().catch(() => {});
       $("said").textContent = error && error.name === "NotAllowedError" ? "Microphone access is blocked for this site." : "I couldn't start the microphone.";
       return false;
     }
@@ -1312,8 +1345,8 @@
   function closeMic() {
     if (!mic) return;
     mic.stream.getTracks().forEach(t => t.stop());
-    mic.ctx.close().catch(() => {});
-    mic = null; preroll = [];
+    try { mic.source.disconnect(); mic.node.port.onmessage = null; mic.node.disconnect(); } catch { /* already gone */ }
+    mic = null; preroll = [];  // the sound channel stays open: closing it is what pops
   }
 
   function onBlock(block) {

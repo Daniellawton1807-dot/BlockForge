@@ -100,8 +100,6 @@
   }
   requestAnimationFrame(frame);
 
-  const IOS = /iP(hone|ad|od)/.test(navigator.platform) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  let tapped = null;
   window.jarvisReactor = {
     mode(m) {
       mode = m;
@@ -110,21 +108,9 @@
       innerOrange.setAttribute("opacity", m === "speaking" ? 1 : 0.7);
     },
     level(v) { mic = v; },
-    speaking(audio, text) {
-      voice = { audio, text: text || "" };
-      // the real level, on computers: once, from his audio element, when the page has a running audio context (after a tap)
-      if (!analyser && !IOS && audio && !tapped) {
-        try {
-          const Ctx = window.AudioContext || window.webkitAudioContext;
-          const ctx = new Ctx();
-          if (ctx.state !== "running") { ctx.close(); return; }
-          const src = ctx.createMediaElementSource(audio);
-          analyser = ctx.createAnalyser(); analyser.fftSize = 512; buffer = new Uint8Array(analyser.fftSize);
-          src.connect(analyser); analyser.connect(ctx.destination);
-          tapped = ctx;
-        } catch { analyser = null; tapped = true; }  // never again: words' cadence instead
-      }
-    },
+    speaking(audio, text) { voice = { audio, text: text || "" }; },
+    // the real level of his voice, on computers: jarvis.js routes it through the page's one sound channel and hands over its analyser
+    analyser(a) { analyser = a; buffer = new Uint8Array(a.fftSize); },
     quiet() { voice = null; },
   };
 })();
