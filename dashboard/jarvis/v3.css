@@ -120,8 +120,14 @@ body.v3.more-open .dock .more-close{display:flex;grid-column:1/-1;justify-conten
   body.v3:not([data-scene]) .col.left{grid-column:2;grid-row:1;position:static!important;width:auto!important;padding:16px!important;display:flex!important;flex-direction:column;gap:10px;max-height:calc(100vh - 150px);overflow-y:auto;background:#0A0B0D!important;border:1px solid #1E2126!important;border-radius:20px!important}
   body.v3:not([data-scene]) .col.left .side-head,body.v3:not([data-scene]) .col.left .brain-side{display:none!important}
   body.v3:not([data-scene]) .col.right{display:none!important}
-  body.v3[data-tab=brain]:not([data-scene]) .hud{display:none!important}
-  body.v3[data-tab=brain]:not([data-scene]) .col.right{display:block!important}
+  /* Brain: the map, with its search and its filter on top, as on the laptop */
+  body.v3[data-tab=brain]:not([data-scene]) .hud{display:block!important}
+  body.v3[data-tab=brain]:not([data-scene]) .head,body.v3[data-tab=brain]:not([data-scene]) .core,body.v3[data-tab=brain]:not([data-scene]) .col.left .panel.card,
+  body.v3[data-tab=brain]:not([data-scene]) .col.left .side-label,body.v3[data-tab=brain]:not([data-scene]) .tvpanel,body.v3[data-tab=brain]:not([data-scene]) .quick{display:none!important}
+  body.v3[data-tab=brain]:not([data-scene]) .col.left{position:fixed!important;z-index:2;top:16px;left:104px;width:260px!important;max-height:calc(100vh - 140px);background:rgba(10,11,13,.92)!important}
+  body.v3[data-tab=brain]:not([data-scene]) .col.left .side-head,body.v3[data-tab=brain]:not([data-scene]) .col.left .brain-side{display:flex!important}
+  body.v3[data-tab=brain]:not([data-scene]) .col.right{display:block!important;position:fixed!important;z-index:2;top:16px;right:16px;width:260px}
+  body.v3[data-tab=brain]:not([data-scene]) .brain-filter{display:flex}
   body.v3:not([data-scene]) .tabs{display:flex;flex-direction:column;gap:8px;position:fixed;z-index:40;left:0;top:0;bottom:0;width:88px;padding:24px 10px;background:#0A0B0D;border-right:1px solid #1E2126}
   body.v3:not([data-scene]) .tabs button{border-radius:16px;min-height:62px}
   body.v3:not([data-scene]) .tabs button[aria-pressed=true]{background:rgba(58,174,230,.12)}
@@ -177,3 +183,14 @@ body.v3.more-open .dock .more-close{display:flex;grid-column:1/-1;justify-conten
   body.v3:not([data-scene]) .tabs button[aria-pressed=true]{background:rgba(58,174,230,.14)}
 }
 @media (prefers-reduced-motion:reduce){body.v3 .brain{transition:none}}
+
+/* fixes 2026-12-02: the tabs take clicks on the laptop (its page layer lets clicks through to the brain); the reactor in a corner while the
+   Brain is open; Today isn't a tab on the tablet, where it's always beside Jarvis */
+body.v3 .tabs{pointer-events:auto}
+.reactor-corner{position:fixed;z-index:45;right:20px;bottom:20px;width:104px;height:104px;padding:0;border:0;border-radius:50%;background:radial-gradient(circle,rgba(7,8,10,.9) 55%,transparent 72%);cursor:pointer;pointer-events:auto}
+.reactor-corner[hidden]{display:none}
+.reactor-corner .reactor{width:100%!important;height:100%;margin:0!important;pointer-events:none}
+.reactor-corner:focus-visible{outline:2px solid #5cc6f2;outline-offset:4px}
+@media (max-width:700px){.reactor-corner{right:12px;bottom:calc(138px + env(safe-area-inset-bottom));width:84px;height:84px}}
+@media (min-width:701px) and (max-width:1199px){body.v3:not([data-scene]) .tabs [data-tab=today]{display:none}}
+

@@ -8,8 +8,26 @@
   document.body.classList.add("v3");
 
   /* tabs: Jarvis (home), Today, Brain; History opens its sheet (jarvis.js's [data-sheet] handler), More shows the controls */
+  /* in the Brain, Jarvis shrinks to a corner (Daniel, 2026-12-02): the same reactor, moved, so it keeps reacting; tap it to go back */
+  const reactor = document.querySelector(".core .reactor"), corner = el("button", "reactor-corner");
+  corner.type = "button";
+  corner.title = "Back to Jarvis";
+  corner.setAttribute("aria-label", "Back to Jarvis");
+  corner.hidden = true;
+  document.body.append(corner);
+  corner.addEventListener("click", () => setTab("home"));
+  function placeReactor() {
+    const inCorner = document.body.dataset.tab === "brain" && !document.body.dataset.scene;
+    if (!reactor) return;
+    if (inCorner && reactor.parentElement !== corner) corner.append(reactor);
+    if (!inCorner && reactor.parentElement === corner) $("exchange").closest(".core").prepend(reactor);
+    corner.hidden = !inCorner;
+  }
+  new MutationObserver(placeReactor).observe(document.body, { attributes: true, attributeFilter: ["data-scene"] });
+
   function setTab(tab) {
     document.body.dataset.tab = tab;
+    placeReactor();
     document.body.classList.remove("more-open");
     document.querySelectorAll("#tabs [data-tab]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tab === tab)));
     try { sessionStorage.setItem("jarvis.tab", tab); } catch { /* fine */ }
@@ -18,7 +36,8 @@
   document.querySelectorAll("#tabs [data-tab]").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
   $("moreBtn").addEventListener("click", () => document.body.classList.toggle("more-open"));
   $("moreClose").addEventListener("click", () => document.body.classList.remove("more-open"));
-  document.querySelectorAll(".dock button").forEach(b => b.addEventListener("click", () => document.body.classList.remove("more-open")));
+  // a sheet or the lock takes over the screen; Listen and Voice are switches, so More stays open to show them flip
+  document.querySelectorAll(".dock [data-sheet], #signOut").forEach(b => b.addEventListener("click", () => document.body.classList.remove("more-open")));
   let start = "home";
   try { start = sessionStorage.getItem("jarvis.tab") || "home"; } catch { /* fine */ }
   setTab(["home", "today", "brain"].includes(start) ? start : "home");
