@@ -17,6 +17,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="jarvis.css?v=24">
 <link rel="stylesheet" href="theme.css?v=28">
+<link rel="stylesheet" href="v3.css?v=1">
 </head>
 <body data-mode="idle">
 
@@ -112,14 +113,41 @@
       <p class="said" id="said" role="status" aria-live="polite"></p>
       <div class="voicewarn" id="voiceWarn" hidden></div>
       <section class="stage" id="stage" hidden aria-live="polite"></section>
+      <section class="exchange" id="exchange" hidden aria-live="polite">
+        <small id="exAsked">YOU ASKED</small>
+        <p class="ex-q" id="exQ"></p>
+        <p class="ex-a" id="exA"></p>
+      </section>
+      <div class="minitoday" id="miniToday" aria-label="Today at a glance"></div>
+      <div class="listen-actions" aria-label="Listening">
+        <button type="button" id="listenCancel">Cancel</button>
+        <button type="button" id="listenSend">Send now</button>
+      </div>
     </div>
 
     <div class="col right">
       <div id="brainFilter" class="brain-filter"></div>
+      <section class="tvpanel" id="tvPanel" aria-label="TVs"></section>
+      <section class="quick" id="quickActions" aria-label="Quick actions">
+        <h2 class="side-label">Quick actions</h2>
+        <button type="button" class="qa-amber" data-say="Put the living room lights on movie mode">Lights: movie</button>
+        <button type="button" class="qa-purple" data-say="Goodnight">Goodnight</button>
+        <button type="button" class="qa-cyan" data-say="What's on today?">What's on today?</button>
+        <button type="button" class="qa-green" data-say="What's new today?">What's new?</button>
+      </section>
     </div>
   </main>
 
+  <nav class="tabs" id="tabs" aria-label="Sections">
+    <button type="button" data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg><b>Jarvis</b></button>
+    <button type="button" data-tab="today"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><b>Today</b></button>
+    <button type="button" data-tab="brain"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="7" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="12" cy="17" r="2"/><path d="M7.5 8.5 11 15.5M16.5 7.5 13 15.5M8 7h8"/></svg><b>Brain</b></button>
+    <button type="button" data-sheet="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 103-6.7M3 4v4h4M12 7v5l3 2"/></svg><b>History</b></button>
+    <button type="button" id="moreBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg><b>More</b></button>
+  </nav>
+
   <nav class="dock" aria-label="Jarvis controls">
+    <button type="button" id="moreClose" class="more-close" aria-label="Close"><span><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></span><b>CLOSE</b></button>
     <button id="wakeToggle" aria-pressed="false"><span><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></span><b>LISTEN</b><small id="wakeLabel">Off</small></button>
     <button id="voiceToggle" aria-pressed="true"><span><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 010 7"/></svg></span><b>VOICE</b><small id="voiceState">On</small></button>
     <button data-sheet="history"><span><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 103-6.7M3 4v4h4M12 7v5l3 2"/></svg></span><b>HISTORY</b><small>Earlier answers</small></button>
@@ -143,7 +171,9 @@
   <div id="sheetBody"></div>
 </aside>
 <script src="speech-end.js?v=3"></script>
-<script src="jarvis.js?v=52"></script>
+<script src="reactor.js?v=1"></script>
+<script src="jarvis.js?v=53"></script>
+<script src="v3.js?v=1"></script>
 <script src="brain.js?v=5"></script>
 </body>
 </html>

@@ -148,6 +148,7 @@
   }
 
   function onEvent(e) {
+    window.dispatchEvent(new CustomEvent("jarvis:event", { detail: e }));  // v3.js: the "you asked" card, the TV panel (2026-12-02)
     switch (e.type) {
       case "hello": applyView(e); break;
       case "status": setStatus(e.status); break;
@@ -211,6 +212,10 @@
     if (type !== "notice") hideToast();
     setPending(r.awaiting_confirmation ? { tool: r.tool, question: r.text } : null);
     if (!r.view && r.awaiting_confirmation) return;  // a question stays over whatever's on screen
+    if (plainAnswer && r.text.length <= 320 && document.body.classList.contains("v3")) {  // a short answer: the "you asked" card has it (2026-12-02)
+      if (document.body.dataset.scene) goHome();
+      return;
+    }
     if (plainAnswer) {
       const stage = openStage("JARVIS · ANSWER", "answer"), card = el("div", "answer-card plain-answer");
       card.append(el("small", "answer-kicker", "RESPONSE"));
@@ -229,6 +234,7 @@
     document.body.dataset.mode = mode;
     $("modeLabel").textContent = { listening: "LISTENING", thinking: "THINKING", speaking: "SPEAKING", idle: "READY" }[mode];
     if (mode !== "listening") setLevel(0);
+    if (window.jarvisReactor) window.jarvisReactor.mode(mode);
     showHint();
   }
   function showHint() {
@@ -237,7 +243,10 @@
       store.get("jarvis.wake") === "on" ? 'SAY "HEY JARVIS"' : "TAP THE MIC OR TYPE";
   }
   const reactorEl = document.querySelector(".reactor");
-  function setLevel(v) { reactorEl.style.setProperty("--lvl", Math.max(0, Math.min(1, v)).toFixed(3)); }
+  function setLevel(v) {
+    reactorEl.style.setProperty("--lvl", Math.max(0, Math.min(1, v)).toFixed(3));
+    if (window.jarvisReactor) window.jarvisReactor.level(Math.max(0, Math.min(1, v)));
+  }
 
   /* Speech. One audio element is unlocked by the first command, because browsers block sound started any other way.
      It plays ElevenLabs as the audio arrives; if that fails, the browser's own voice takes over and the page says so. */
@@ -317,6 +326,7 @@
       return;
     }
     setSpeaking(true);
+    if (window.jarvisReactor) window.jarvisReactor.speaking(player, text || (item && item.text) || "");
     const token = ++speechToken;
     let started = false;
     const onStart = () => { if (!started && token === speechToken) { started = true; if (item.onStart) item.onStart(); } };
@@ -1742,7 +1752,9 @@
       const r = { text: "Screen sharing stopped.", view: null };
       if (!live) showReply(r); speakReply(r); return;
     }
+    if (!more.silent) window.dispatchEvent(new CustomEvent("jarvis:asked", { detail: { text } }));
     const r = await api("chat", { text, scene: document.body.dataset.scene || "", narrow: window.innerWidth < 700, ...(model !== "haiku" ? { model } : {}), ...more });
+    if (r.ok) window.dispatchEvent(new CustomEvent("jarvis:answered", { detail: r.data }));
     closeTurn();
     if (r.ok && r.data.stopped) return;  // the stop's own reply says so
     if (r.ok && r.data.silent) { if (!live) { showReply(r.data); setPending(null); } return; }  // the stop button: everything stops, and he doesn't answer
@@ -1751,6 +1763,14 @@
     if (!r.ok) $("stage").classList.remove("stale");
     if (!r.ok && r.status !== 401) $("said").textContent = r.data.error || "That didn't go through.";
   }
+  // for v3.js (2026-12-02): quick actions and tiles send commands, the TV panel uses the controls, the listening screen's buttons
+  window.jarvisPage = {
+    send: text => { spokeLast = false; sendCommand(text); },
+    api,
+    cancelListening: () => { stopListening(); $("said").textContent = ""; },
+    sendListening: () => { if (recording) finishRecording(); },
+    status: () => status,
+  };
   $("signOut").addEventListener("click", () => { stopListening(); stopSpeech(); stopCapture(); stopScreenShare(); wakeStatus(""); session = ""; store.del("jarvis.session"); stopLive(); closeSheet(); goHome(); showGate("pin", "Locked. Enter your PIN."); });
 
   /* clock and static reactor ticks */
@@ -1807,6 +1827,7 @@
   setInterval(() => fetchToday(), TODAY_EVERY_MS);
   const cap = t => t ? t[0].toUpperCase() + t.slice(1) : "";
   function drawToday(d) {
+    window.dispatchEvent(new CustomEvent("jarvis:today", { detail: d }));
     const w = d.weather;
     card("cardWeather", !!w);
     if (w) {

@@ -1,0 +1,179 @@
+/* Jarvis v3 (Daniel, 2026-12-02; the "Final" designs on the "Jarvis phone layouts" canvas): graphite, the moving reactor (reactor.js),
+   app colours on the Today cards, and a layout for each size. Phone (to 700px): one calm screen with tabs at the bottom; tablet (to
+   1199px): a side rail, the reactor with "you asked", Today down the side; laptop: Today, the conversation, the TVs. The Brain is its own
+   tab on phone and tablet and stays faintly behind on the laptop. Loaded last; everything is scoped to body.v3 and the home screen
+   (no [data-scene]), so the result windows keep their own layouts. */
+body.v3{--v3-cyan:#3aaee6;--v3-blue:#1f8ccc;--v3-orange:#d98a2b;--v3-red:#ff5a6a;--v3-green:#6ee07a;--v3-purple:#b07cff;--v3-card:#111317;--v3-edge:#23262C;--v3-muted:#A3A9B1;background:#07080A}
+body.v3:before{display:none}
+
+/* the reactor */
+.reactor.jr-host{aspect-ratio:1}
+.reactor.jr-host>svg.jr{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.reactor.jr-host .reactor-read,.reactor.jr-host:before,.reactor.jr-host:after{display:none!important}
+
+/* new pieces, off unless a layout turns them on */
+body.v3 .tabs,body.v3 .exchange,body.v3 .minitoday,body.v3 .listen-actions,body.v3 .tvpanel,body.v3 .quick,body.v3 .dock .more-close{display:none}
+body.v3 .exchange[hidden]{display:none!important}
+
+/* the ask bar's mic: the accent */
+body.v3 .command{border-radius:999px;border:1px solid #2A2E35;background:#111317;overflow:hidden}
+body.v3 .command .mic{margin:5px;width:46px;height:46px;border-radius:50%;background:linear-gradient(135deg,#5cc6f2,#2a9fd8 55%,#1a7fb8);box-shadow:0 0 18px rgba(42,159,216,.45)}
+body.v3 .command .mic[aria-pressed=true]{background:linear-gradient(135deg,#ff8a8a,#ff5a6a)}
+
+/* Today cards: a colour each */
+body.v3 #cardWeather{background:linear-gradient(135deg,#2b6fd6,#4aa3ff 60%,#8fd3ff)!important;border-color:transparent!important;color:#fff;box-shadow:0 10px 28px rgba(43,111,214,.28)}
+body.v3 #cardWeather h2,body.v3 #cardWeather em,body.v3 #cardWeather #wxSky,body.v3 #cardWeather #wxMore,body.v3 #cardWeather #wxTemp{color:#fff!important}
+body.v3 #cardF1 h2{color:#ff6b78}body.v3 #cardMinecraft h2{color:var(--v3-green)}body.v3 #cardHome h2{color:var(--v3-purple)}
+body.v3 #cardDrive h2{color:var(--v3-cyan)}body.v3 #cardCalendar h2,body.v3 #cardNews h2{color:var(--v3-orange)}body.v3 #cardSport h2{color:var(--v3-green)}
+body.v3 #driveBar{background:linear-gradient(90deg,#2a9fd8,#5cc6f2)!important}
+
+/* "you asked" and his answer */
+body.v3 .exchange{flex-direction:column;gap:8px;width:100%;box-sizing:border-box;background:var(--v3-card);border:1px solid var(--v3-edge);border-radius:20px;padding:16px 18px;text-align:left}
+body.v3 .exchange small{font:600 .68rem var(--body);letter-spacing:.12em;color:var(--v3-cyan)}
+body.v3 .exchange .ex-q{margin:0;color:var(--v3-muted);font-size:.95rem}
+body.v3 .exchange .ex-a{margin:0;font-size:1.08rem;line-height:1.45;color:var(--text)}
+
+/* the phone's Today tiles */
+body.v3 .minitoday{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%}
+body.v3 .minitoday .mt{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-height:76px;padding:12px;border-radius:16px;background:var(--v3-card);border:1px solid var(--v3-edge);text-align:left;color:var(--text);overflow:hidden}
+body.v3 .minitoday .mt b{font:700 1.05rem var(--head);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+body.v3 .minitoday .mt span{font-size:.72rem;color:var(--v3-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+body.v3 .minitoday .mt-weather{background:linear-gradient(135deg,#2b6fd6,#4aa3ff 60%,#8fd3ff);border-color:transparent;color:#fff}
+body.v3 .minitoday .mt-weather b{font-size:1.5rem}body.v3 .minitoday .mt-weather span{color:#fff;opacity:.92}
+body.v3 .minitoday .mt-f1{box-shadow:inset 3px 0 0 #ff5a6a}body.v3 .minitoday .mt-cal{box-shadow:inset 3px 0 0 var(--v3-orange)}body.v3 .minitoday .mt-drive{box-shadow:inset 3px 0 0 var(--v3-cyan)}
+
+/* tabs */
+body.v3 .tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:48px;color:#8C929A;background:none;border:0;font:500 .7rem var(--body)}
+body.v3 .tabs svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+body.v3 .tabs b{font-weight:500}
+body.v3 .tabs button[aria-pressed=true]{color:var(--v3-cyan);font-weight:600}
+
+/* More: the controls as a sheet */
+body.v3.more-open .dock{display:grid!important;position:fixed!important;z-index:60;left:12px!important;right:12px!important;top:auto!important;bottom:calc(76px + env(safe-area-inset-bottom))!important;width:auto!important;
+  grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:14px!important;background:rgba(13,15,18,.97);border:1px solid var(--v3-edge);border-radius:22px;box-shadow:0 -10px 40px rgba(0,0,0,.5)}
+body.v3.more-open .dock button{flex-direction:row;justify-content:flex-start;gap:10px;min-width:0;width:100%;height:52px;padding:0 12px;border:1px solid var(--v3-edge);border-radius:14px;background:var(--v3-card)}
+body.v3.more-open .dock span{width:28px;height:28px;border:0;background:none}
+body.v3.more-open .dock small{margin-left:auto}
+body.v3.more-open .dock .more-close{display:flex;grid-column:1/-1;justify-content:center;height:40px}
+
+/* ---------- phone ---------- */
+@media (max-width:700px){
+  body.v3:not([data-scene]) .app{padding:0 0 calc(150px + env(safe-area-inset-bottom))}
+  body.v3:not([data-scene]) .brain{display:none}
+  body.v3[data-tab=brain]:not([data-scene]) .brain{display:block;position:fixed;inset:0 0 calc(64px + env(safe-area-inset-bottom)) 0;height:auto;border:0;z-index:0}
+  body.v3:not([data-scene]) .head{padding:18px 20px 0;border:0}
+  body.v3:not([data-scene]) .head .mini{display:none}
+  body.v3:not([data-scene]) .hud{display:block;padding:0}
+  /* home */
+  body.v3:not([data-scene]) .col.left,body.v3:not([data-scene]) .col.right{display:none}
+  body.v3:not([data-scene]) .core{display:flex;flex-direction:column;align-items:center;gap:12px;position:relative;inset:auto;width:auto;margin:6px 14px 0;padding:0;background:none;border:0}
+  body.v3:not([data-scene]) .core .reactor{width:min(68vw,270px)!important;margin:4px 0 0}
+  body.v3:not([data-scene]) .core:has(.exchange:not([hidden])) .reactor{width:min(52vw,200px)!important}  /* a conversation going: room for it */
+  body.v3:not([data-scene]) .core-controls{justify-content:center}
+  body.v3:not([data-scene]) .serverstrip{display:none}
+  body.v3:not([data-scene]) .said{display:none}
+  body.v3:not([data-scene]) .exchange{display:flex}
+  body.v3:not([data-scene]) .minitoday{display:grid}
+  body.v3[data-tab=today]:not([data-scene]) .core,body.v3[data-tab=brain]:not([data-scene]) .core{display:none}
+  /* Today: the cards, full width */
+  body.v3[data-tab=today]:not([data-scene]) .col.left{display:flex;flex-direction:column;gap:10px;padding:12px 14px}
+  body.v3[data-tab=today]:not([data-scene]) .col.left .side-head,body.v3[data-tab=today]:not([data-scene]) .col.left .brain-side{display:none}
+  /* Brain: the map, its count and filter on top */
+  body.v3[data-tab=brain]:not([data-scene]) .head{position:relative;z-index:2}
+  body.v3[data-tab=brain]:not([data-scene]) .col.right{display:block;position:relative;z-index:2;padding:8px 14px}
+  body.v3[data-tab=brain]:not([data-scene]) .col.right .tvpanel,body.v3[data-tab=brain]:not([data-scene]) .col.right .quick{display:none}
+  body.v3[data-tab=brain]:not([data-scene]) .brain-filter{display:flex;flex-direction:row;flex-wrap:wrap;gap:6px;background:none;border:0;padding:0}
+  body.v3[data-tab=brain]:not([data-scene]) .brain-filter .bs-label{display:none}
+  body.v3[data-tab=brain]:not([data-scene]) .brain-filter button{display:inline-flex;align-items:center;gap:6px;width:auto;min-height:34px;padding:4px 11px;border-radius:999px;background:rgba(13,15,18,.85);border:1px solid var(--v3-edge);font-size:.78rem}
+  body.v3[data-tab=brain]:not([data-scene]) .brain-filter button em{font-style:normal;color:var(--dim)}
+  body.v3[data-tab=brain]:not([data-scene]) .brain-filter button[aria-pressed=false]{opacity:.45}
+  /* the bars at the bottom */
+  body.v3:not([data-scene]) .tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;z-index:40;left:0;right:0;bottom:0;padding:6px 8px calc(8px + env(safe-area-inset-bottom));background:#0B0C0F;border-top:1px solid #1E2126}
+  body.v3:not([data-scene]) .command{position:fixed;z-index:40;left:12px;right:12px;bottom:calc(68px + env(safe-area-inset-bottom));width:auto;max-width:none;margin:0}
+  body.v3:not([data-scene]) .dock{display:none}
+  /* listening: the whole screen, his words as he says them */
+  body.v3[data-mode=listening]:not([data-scene]) .core{display:flex!important;position:fixed;z-index:50;inset:0;margin:0;padding:28px 24px calc(30px + env(safe-area-inset-bottom));justify-content:center;
+    background:radial-gradient(75% 40% at 50% 34%,rgba(31,140,204,.16),transparent 70%),#07080A}
+  body.v3[data-mode=listening]:not([data-scene]) .core .reactor{width:min(82vw,330px)!important}
+  body.v3[data-mode=listening]:not([data-scene]) .exchange,body.v3[data-mode=listening]:not([data-scene]) .minitoday,body.v3[data-mode=listening]:not([data-scene]) .modelpick{display:none!important}
+  body.v3[data-mode=listening]:not([data-scene]) .said{display:block;min-height:3.2em;margin:10px 0 0;text-align:center;font:500 1.55rem/1.3 var(--head);color:var(--text)}
+  body.v3[data-mode=listening]:not([data-scene]) .said:empty:before{content:"Listening…";color:var(--v3-muted)}
+  body.v3[data-mode=listening]:not([data-scene]) .listen-actions{display:flex;gap:12px;width:100%;margin-top:auto}
+  body.v3 .listen-actions button{flex:1;min-height:54px;border-radius:16px;border:1px solid #2A2E35;background:var(--v3-card);color:var(--text);font:600 1rem var(--body)}
+  body.v3 .listen-actions #listenSend{border:0;background:linear-gradient(135deg,#5cc6f2,#2a9fd8 55%,#1a7fb8);color:#021220}
+}
+
+/* ---------- tablet ---------- */
+@media (min-width:701px) and (max-width:1199px){
+  body.v3:not([data-scene]) .app{position:relative!important;inset:auto!important;display:block!important;max-width:none!important;margin:0!important;padding:22px 24px 110px 112px!important;min-height:100vh;pointer-events:auto!important}
+  body.v3:not([data-scene]) .brain{display:none}
+  body.v3[data-tab=brain]:not([data-scene]) .brain{display:block;position:fixed;top:0;bottom:0;left:88px;right:0;height:auto;border:0}
+  body.v3:not([data-scene]) .head{position:static!important;transform:none!important;display:flex!important;justify-content:space-between;align-items:center;padding:0 0 10px!important;border:0!important;background:none!important}
+  body.v3:not([data-scene]) .head .brand{display:block!important}
+  body.v3:not([data-scene]) .head .mini{display:none}
+  body.v3:not([data-scene]) .hud{display:grid!important;grid-template-columns:minmax(0,1fr) 330px;gap:22px;padding-top:12px!important;position:static!important}
+  body.v3:not([data-scene]) .core{grid-column:1;grid-row:1;position:static!important;inset:auto!important;width:auto!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:18px;min-height:calc(100vh - 190px);padding:0!important;margin:0!important;background:none!important;border:0!important}
+  body.v3:not([data-scene]) .core .reactor{width:min(300px,42vh)!important;margin:0!important}
+  body.v3:not([data-scene]) .core-controls{justify-content:center}
+  body.v3:not([data-scene]) .exchange{display:flex;max-width:620px}
+  body.v3:not([data-scene]) .serverstrip,body.v3:not([data-scene]) .said,body.v3:not([data-scene]) .minitoday{display:none!important}
+  body.v3:not([data-scene]) .col.left{grid-column:2;grid-row:1;position:static!important;width:auto!important;padding:16px!important;display:flex!important;flex-direction:column;gap:10px;max-height:calc(100vh - 150px);overflow-y:auto;background:#0A0B0D!important;border:1px solid #1E2126!important;border-radius:20px!important}
+  body.v3:not([data-scene]) .col.left .side-head,body.v3:not([data-scene]) .col.left .brain-side{display:none!important}
+  body.v3:not([data-scene]) .col.right{display:none!important}
+  body.v3[data-tab=brain]:not([data-scene]) .hud{display:none!important}
+  body.v3[data-tab=brain]:not([data-scene]) .col.right{display:block!important}
+  body.v3:not([data-scene]) .tabs{display:flex;flex-direction:column;gap:8px;position:fixed;z-index:40;left:0;top:0;bottom:0;width:88px;padding:24px 10px;background:#0A0B0D;border-right:1px solid #1E2126}
+  body.v3:not([data-scene]) .tabs button{border-radius:16px;min-height:62px}
+  body.v3:not([data-scene]) .tabs button[aria-pressed=true]{background:rgba(58,174,230,.12)}
+  body.v3:not([data-scene]) .tabs #moreBtn{margin-top:auto}
+  body.v3:not([data-scene]) .dock{display:none!important}
+  body.v3.more-open:not([data-scene]) .dock{display:grid!important;left:104px!important;right:auto!important;width:420px!important;bottom:24px!important}
+  body.v3:not([data-scene]) .command{position:fixed!important;z-index:40;left:112px!important;right:378px!important;bottom:22px!important;width:auto!important;max-width:none!important;margin:0!important}
+}
+
+/* ---------- laptop ---------- */
+@media (min-width:1200px){
+  body.v3:not([data-scene]):not([data-tab=brain]) .brain{opacity:.22;pointer-events:none;transition:opacity .4s}
+  body.v3:not([data-scene]) .side-head,body.v3:not([data-scene]) .brain-side,body.v3:not([data-scene]) .brain-filter{display:none!important}
+  body.v3[data-tab=brain]:not([data-scene]) .side-head,body.v3[data-tab=brain]:not([data-scene]) .brain-side{display:flex!important}
+  body.v3[data-tab=brain]:not([data-scene]) .brain-filter{display:flex!important}
+  body.v3[data-tab=brain]:not([data-scene]) .col.left .panel.card,body.v3[data-tab=brain]:not([data-scene]) .col.left .side-label,body.v3[data-tab=brain]:not([data-scene]) .core,
+  body.v3[data-tab=brain]:not([data-scene]) .tvpanel,body.v3[data-tab=brain]:not([data-scene]) .quick,body.v3[data-tab=brain]:not([data-scene]) .dock{display:none!important}
+  /* Jarvis and the conversation, in the middle */
+  body.v3:not([data-scene]):not([data-tab=brain]) .core{position:fixed!important;left:330px!important;right:362px!important;top:78px!important;bottom:92px!important;width:auto!important;display:flex!important;flex-direction:column;align-items:center;gap:14px;padding:0!important;background:none!important;border:0!important;pointer-events:auto}
+  body.v3:not([data-scene]) .core .reactor{width:min(300px,34vh)!important;margin:0!important}
+  body.v3:not([data-scene]) .exchange{display:flex;max-width:760px}
+  body.v3:not([data-scene]) .said{display:none!important}
+  body.v3:not([data-scene]) .serverstrip{max-width:520px!important}
+  body.v3:not([data-scene]) .core-controls{max-width:560px;width:100%}
+  /* TVs and quick actions on the right, the controls below them */
+  body.v3:not([data-scene]) .col.right{top:78px!important;width:322px!important;display:flex!important;flex-direction:column;gap:10px}
+  body.v3:not([data-scene]) .tvpanel,body.v3:not([data-scene]) .quick{display:flex;flex-direction:column;gap:8px;padding:14px;background:rgba(13,15,18,.92);border:1px solid var(--edge);border-radius:16px}
+  body.v3 .tvpanel .tv{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:12px;background:var(--surface2,#15181D)}
+  body.v3 .tvpanel .tv-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  body.v3 .tvpanel .tv-top b{font-size:.9rem}
+  body.v3 .tvpanel .tv-state{font-size:.75rem;color:var(--dim)}
+  body.v3 .tvpanel .tv.playing .tv-state{color:var(--v3-green)}
+  body.v3 .tvpanel small{font-size:.78rem;color:var(--v3-muted)}
+  body.v3 .tvpanel .tv-bar{display:block;height:4px;border-radius:2px;background:linear-gradient(90deg,var(--v3-green) var(--p),#23262C var(--p))}
+  body.v3 .tvpanel .tv-ctl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  body.v3 .tvpanel .tv-ctl button{min-height:34px;border-radius:10px;border:1px solid #2A2E35;background:#111317;color:var(--text);font:600 .75rem var(--body)}
+  body.v3 .tvpanel .tv-ctl button.on{border:0;background:linear-gradient(135deg,#5cc6f2,#2a9fd8);color:#021220}
+  body.v3 .quick{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.v3 .quick .side-label{grid-column:1/-1;margin:0}
+  body.v3 .quick button{min-height:44px;border-radius:12px;font:600 .8rem var(--body)}
+  body.v3 .quick .qa-amber{border:1px solid rgba(217,138,43,.4);background:rgba(217,138,43,.09);color:#ffcf8a}
+  body.v3 .quick .qa-purple{border:1px solid rgba(176,124,255,.4);background:rgba(176,124,255,.09);color:#d9c0ff}
+  body.v3 .quick .qa-cyan{border:1px solid rgba(58,174,230,.4);background:rgba(58,174,230,.09);color:#9fdcff}
+  body.v3 .quick .qa-green{border:1px solid rgba(110,224,122,.4);background:rgba(110,224,122,.09);color:#b2f0b9}
+  body.v3:not([data-scene]) .dock{top:auto!important;bottom:20px!important;right:20px!important;width:322px!important;display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  body.v3:not([data-scene]) .dock button{height:38px!important;padding:0 8px!important;gap:6px!important}
+  body.v3:not([data-scene]) .dock small,body.v3:not([data-scene]) .dock .more-close{display:none!important}
+  body.v3:not([data-scene]) .command{right:362px!important;left:330px!important}
+  body.v3:not([data-scene]) .tabs{display:flex;gap:4px;position:fixed;z-index:40;top:18px;right:20px;width:322px;padding:4px;background:rgba(13,15,18,.92);border:1px solid var(--edge);border-radius:999px}
+  body.v3:not([data-scene]) .tabs button{flex:1;flex-direction:row;min-height:34px;border-radius:999px;gap:6px}
+  body.v3:not([data-scene]) .tabs svg{width:16px;height:16px}
+  body.v3:not([data-scene]) .tabs [data-sheet],body.v3:not([data-scene]) .tabs #moreBtn,body.v3:not([data-scene]) .tabs [data-tab=today]{display:none}
+  body.v3:not([data-scene]) .tabs button[aria-pressed=true]{background:rgba(58,174,230,.14)}
+}
+@media (prefers-reduced-motion:reduce){body.v3 .brain{transition:none}}
