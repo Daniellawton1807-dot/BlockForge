@@ -82,6 +82,7 @@ async function jarvis(request, env, path) {
   const headers = new Headers({
     "x-jarvis-token": env.JARVIS_TOKEN,
     "x-jarvis-session": request.headers.get("x-jarvis-session") || "",
+    "x-jarvis-device": /^[A-Za-z0-9-]{8,64}$/.test(request.headers.get("x-jarvis-device") || "") ? request.headers.get("x-jarvis-device") : "",
     "accept": request.headers.get("accept") || "application/json"
   });
   if (body) headers.set("content-type", path === "vision" ? "image/jpeg" : request.headers.get("content-type") || "application/json");

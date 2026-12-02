@@ -8,6 +8,12 @@
     del(k) { try { localStorage.removeItem(k); } catch { /* nothing kept */ } }
   };
   let session = store.get("jarvis.session") || "";
+  // this phone or browser's own conversation with Jarvis (Daniel, 2026-12-02): Telegram, the Echo and other screens keep theirs
+  const device = (() => {
+    let id = store.get("jarvis.device") || "";
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(id)) { id = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + "-" + Math.random().toString(36).slice(2)); store.set("jarvis.device", id); }
+    return id;
+  })();
   let screenStream = null, screenVideo = null, visionAbort = null;
   let companionToken = "", companionCatalog = { apps: [], websites: [] }, companionCatalogLoaded = false;
   try { companionToken = sessionStorage.getItem("jarvis.companion") || ""; } catch { /* this tab can pair again */ }
@@ -17,7 +23,7 @@
   const label = tool => TOOL_NAMES[tool] || String(tool || "").replace(/_/g, " ");
 
   async function api(path, body) {
-    const headers = { "x-jarvis-session": session };
+    const headers = { "x-jarvis-session": session, "x-jarvis-device": device };
     if (body) headers["content-type"] = "application/json";
     let res;
     try { res = await fetch("/api/jarvis/" + path, { method: body ? "POST" : "GET", headers, body: body ? JSON.stringify(body) : undefined }); }
@@ -95,7 +101,7 @@
     const controller = abort = new AbortController();
     let got = false;
     try {
-      const res = await fetch("/api/jarvis/events", { headers: { "x-jarvis-session": session, accept: "text/event-stream" }, signal: controller.signal });
+      const res = await fetch("/api/jarvis/events", { headers: { "x-jarvis-session": session, "x-jarvis-device": device, accept: "text/event-stream" }, signal: controller.signal });
       if (res.status === 401) return signedOut((await res.json().catch(() => ({}))).code);
       if (!res.ok || !res.body) throw new Error("no stream");
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();

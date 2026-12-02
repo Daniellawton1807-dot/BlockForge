@@ -4,6 +4,12 @@ import { json, loginConfigured, readJsonBody, validRequestOrigin, validSession }
 // Jarvis then asks for its own PIN. The bridge Worker holds the token, so it never reaches this code or the browser.
 const ROUTES = { GET: /^(state|events|today|brain|settings|tts\/[a-f0-9]{40}|img\/[A-Za-z0-9]{1,64})$/, POST: /^(pin|chat|confirm|stt|vision|tts|control|settings)$/ };
 
+// each phone or browser's own conversation with Jarvis (Daniel, 2026-12-02): a random id the page keeps, nothing personal
+function deviceId(request) {
+  const id = request.headers.get("x-jarvis-device") || "";
+  return /^[A-Za-z0-9-]{8,64}$/.test(id) ? id : "";
+}
+
 export async function onRequest({ request, env, params }) {
   const method = request.method.toUpperCase();
   if (!ROUTES[method]) return json({ code: "method_not_allowed", error: "Method not allowed." }, 405, { allow: "GET, POST" });
@@ -31,6 +37,7 @@ export async function onRequest({ request, env, params }) {
       headers: {
         "x-homebase-service": "jarvis",
         "x-jarvis-session": request.headers.get("x-jarvis-session") || "",
+        "x-jarvis-device": deviceId(request),
         "accept": request.headers.get("accept") || "application/json",
         ...(request.headers.get("range") ? { range: request.headers.get("range") } : {}),
         ...(path === "vision" && request.headers.get("x-jarvis-question") ? { "x-jarvis-question": request.headers.get("x-jarvis-question").slice(0, 1000) } : {}),
