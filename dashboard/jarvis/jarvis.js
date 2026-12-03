@@ -240,7 +240,7 @@
   }
   function showHint() {
     const mode = document.body.dataset.mode;
-    $("hintLine").textContent = mode === "listening" ? "GO AHEAD" : mode === "thinking" ? "WORKING ON IT" : mode === "speaking" ? "TALK OVER ME TO STOP" :
+    $("hintLine").textContent = mode === "listening" ? (recording && recording.manual ? "GO AHEAD · I'LL WAIT TILL YOU STOP" : "GO AHEAD") : mode === "thinking" ? "WORKING ON IT" : mode === "speaking" ? "TALK OVER ME TO STOP" :
       store.get("jarvis.wake") === "on" ? 'SAY "HEY JARVIS"' : "TAP THE MIC OR TYPE";
   }
   const reactorEl = document.querySelector(".reactor");
@@ -1375,7 +1375,7 @@
     const r = recording;
     r.blocks.push(block); r.total++;
     if (r.total >= MAX_BLOCKS) return finishRecording();
-    if (r.vad && worker && wakeReady) {  // Silero's verdict on this block comes back in a few milliseconds (onVad)
+    if (r.vad && !r.manual && worker && wakeReady) {  // Silero's verdict on this block comes back in a few milliseconds (onVad)
       r.waiting.push(level);
       const copy = block.slice(); worker.postMessage(copy, [copy.buffer]);
       if (r.waiting.length > 10) { r.vad = false; console.debug("speech detection fell behind: going by loudness"); r.waiting.splice(0).forEach(l => judge(r, -1, l)); }
@@ -1386,9 +1386,9 @@
   function judge(r, p, level) {  // p: Silero's speech probability, or -1 to go by loudness alone
     if (recording !== r) return;
     r.judged++;
-    const finished = p < 0 ? window.jarvisSpeech.heard(r, level, noise) : window.jarvisSpeech.heardVad(r, p, level, noise);
-    // after the wake word, a short quiet means check what's already been said rather than wait
-    if (finished || (r.afterWake && !r.speech && r.judged >= QUICK_BLOCKS) || (!r.speech && r.judged >= NO_SPEECH_BLOCKS)) finishRecording();
+    const finished = r.manual ? window.jarvisSpeech.heardManual(r, level, noise) : p < 0 ? window.jarvisSpeech.heard(r, level, noise) : window.jarvisSpeech.heardVad(r, p, level, noise);
+    // after the wake word, a short quiet means check what's already been said rather than wait; the button gives him 8 s to start
+    if (finished || (r.afterWake && !r.speech && r.judged >= QUICK_BLOCKS) || (!r.speech && r.judged >= (r.manual ? 100 : NO_SPEECH_BLOCKS))) finishRecording();
   }
   function onVad(p) {
     const r = recording;
@@ -1435,7 +1435,7 @@
       d.ended = true; d.endAt = (r.base || 0) + (r.judged || r.blocks.length); d.waiters.splice(0).forEach(f => f());
       // it thinks he's finished: believe it only if the mic has heard a moment's quiet too (2026-12-03: it stopped at his first pause,
       // mid-sentence, and that was sent); otherwise the recording carries on and the quiet decides
-      if (recording === r && d.final && d.text && r.silent >= 8) finishRecording();
+      if (recording === r && !r.manual && d.final && d.text && r.silent >= 8) finishRecording();  // the button waits for his quiet
       if (IOS && wakeOn) setTimeout(() => { if (!micAlive() && !recording) { stopCapture(); startCapture(); } }, 400);  // iOS may take the mic for itself
     };
     try { rec.start(); } catch (error) { d.failed = String(error); d.ended = true; }
@@ -1451,10 +1451,10 @@
     if (d.endAt != null && r.lastSpeech != null && r.lastSpeech > d.endAt + 6) { console.debug("device recogniser stopped early: using the server"); return ""; }
     return d.failed ? "" : d.text;
   }
-  function startListening(fromWake) {
+  function startListening(fromWake) {  // true: after "Hey Jarvis"; "button": his tap on the mic, which listens until he's quiet (speech-end.js)
     const earlier = fromWake === true ? preroll.slice() : [];
     stopSpeech(); stopListening();
-    const r = newRecording(earlier, { afterWake: fromWake === true });
+    const r = newRecording(earlier, { afterWake: fromWake === true, manual: fromWake === "button" });
     armGuard(); hushTv();
     if (fromWake !== true) startDevice(r);
     else if (!worker) spawnWorker();
@@ -1540,11 +1540,11 @@
     followUps = 0;
     if (hearing) { micPress = null; return; }
     micPress = { at: Date.now() };
-    startListening();
+    startListening("button");
   });
   $("mic").addEventListener("click", () => {
     if (micPress) { micPress = null; return; }  // its press already started (or finished) it
-    if (!hearing) return startListening();
+    if (!hearing) return startListening("button");
     if (recording && recording.speech >= MIN_SPEECH_BLOCKS) finishRecording(); else stopListening();
   });
 

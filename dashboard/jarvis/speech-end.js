@@ -38,9 +38,18 @@
     } else { r.silent++; r.talking = false; }
     return r.speech >= MIN_SPEECH_BLOCKS && r.silent >= quietNeeded(r.speech);
   }
+  /* The mic button (Daniel, 2026-12-03: "no time limit for the microphone button unless I haven't talked for a couple of seconds"): any
+     sound above the room is him still talking, with no speech detection and no TV filter, and it ends after 2.5 s of quiet (or his tap). */
+  const MANUAL_QUIET = 31, MANUAL_FLOOR = 0.006, MANUAL_OVER_NOISE = 2;
+  function heardManual(r, level, noise) {
+    if (level > Math.max(MANUAL_FLOOR, (noise || 0) * MANUAL_OVER_NOISE)) {
+      r.speech++; r.silent = 0; r.lastSpeech = (r.base || 0) + r.judged;
+    } else r.silent++;
+    return r.speech >= MIN_SPEECH_BLOCKS && r.silent >= MANUAL_QUIET;
+  }
   /* What's worth sending: his words and a moment after, not whoever carried on once he'd stopped. */
   function kept(r) {
     return r.speech >= MIN_SPEECH_BLOCKS && r.lastSpeech ? r.blocks.slice(0, r.lastSpeech + TAIL_BLOCKS) : r.blocks;
   }
-  root.jarvisSpeech = { heard, heardVad, kept, quietNeeded, MIN_SPEECH_BLOCKS };
+  root.jarvisSpeech = { heard, heardVad, heardManual, kept, quietNeeded, MIN_SPEECH_BLOCKS, MANUAL_QUIET };
 })(typeof window === "undefined" ? globalThis : window);
