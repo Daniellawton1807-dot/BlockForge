@@ -2,7 +2,8 @@ import { json, loginConfigured, readJsonBody, validRequestOrigin, validSession }
 
 // Jarvis (~/vault-claude/jarvis on the server), through the private bridge. Needs the Homebase sign-in;
 // Jarvis then asks for its own PIN. The bridge Worker holds the token, so it never reaches this code or the browser.
-const ROUTES = { GET: /^(state|events|today|brain|settings|tts\/[a-f0-9]{40}|img\/[A-Za-z0-9]{1,64})$/, POST: /^(pin|chat|confirm|stt|vision|tts|control|settings)$/ };
+const ROUTES = { GET: /^(state|events|today|brain|settings|upkeep|tts\/[a-f0-9]{40}|img\/[A-Za-z0-9]{1,64})$/, POST: /^(pin|chat|confirm|stt|vision|tts|control|settings|upkeep)$/ };
+// upkeep: the server checks on Needs attention (Daniel, 2026-12-03). Jarvis answers it on the Homebase sign-in alone, without his PIN.
 
 // each phone or browser's own conversation with Jarvis (Daniel, 2026-12-02): a random id the page keeps, nothing personal
 function deviceId(request) {

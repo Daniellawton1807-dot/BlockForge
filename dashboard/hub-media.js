@@ -12,6 +12,7 @@
   let libFilter = store.get("hb_lib_filter", "all"), libSort = store.get("hb_lib_sort", "added"), upFilter = "all";
   let searching = false, searchTimer, searchSeq = 0, remoteResults = null, remoteError = "";
   let libCheck = null, libCheckError = "", libCheckAll = false;
+  let upkeep = null, upkeepError = "", changesAll = false, upkeepBusy = "";  // the server's own checks, from Jarvis (app/upkeep.py)
   let dlTimer = null, spotTimer = null, healthTimer = null, flashDownload = "", dlShape = "", showDismissedDownloads = false;
   const dismissedDownloadHistory = new Set();
   try { for (const id of JSON.parse(localStorage.getItem("hb_dismissed_download_history") || "[]")) dismissedDownloadHistory.add(String(id)); } catch {}
@@ -123,7 +124,7 @@
   function updateAttentionCount() {
     const { blockedDownloads = [], needsYou = [], serviceIssues = [], externalIssues = [] } = attentionItems();
     const badge = $("attentionCount");
-    if (badge) { const count = blockedDownloads.length + needsYou.length + serviceIssues.length + externalIssues.length; badge.textContent = count || ""; badge.classList.toggle("warn", count > 0); }
+    if (badge) { const count = blockedDownloads.length + needsYou.length + serviceIssues.length + externalIssues.length + serverProblems().length; badge.textContent = count || ""; badge.classList.toggle("warn", count > 0); }
   }
   function visibleDownloadItems() {
     return (downloads?.items || []).filter(item => item.lifecycle !== "failed" || showDismissedDownloads || !dismissedDownloadHistory.has(String(item.id)));
@@ -203,7 +204,7 @@
     clearInterval(dlTimer); dlTimer = setInterval(() => { if (!document.hidden) refreshDownloads(); }, v === "downloads" ? 5000 : 20000);
     clearInterval(healthTimer); if (v === "attention") healthTimer = setInterval(() => { if (!document.hidden) loadHealth(); }, 60000);
     if (v === "autopilot" || v === "downloads" || v === "attention") loadAutopilot().then(() => { if (view === "autopilot") apRedraw(); else if (view === "downloads" && !searching) drawDownloads(); else if (view === "attention" && !searching) drawAttention(); });
-    if (v === "attention") { loadHealth(); loadLibraryCheck(); if (!downloads) refreshDownloads(); }
+    if (v === "attention") { loadHealth(); loadLibraryCheck(); loadUpkeep(); if (!downloads) refreshDownloads(); }
     draw();
   }
   document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => setView(b.dataset.view));
@@ -541,6 +542,70 @@
     if (r.ok) { libCheck = r.data; libCheckError = ""; } else libCheckError = errorText(r, "Couldn't check the library.");
     if (view === "attention" && !searching) drawAttention();
   }
+  // ---------- the server: after a restart, app settings, drives, updates, what changed (Jarvis, app/upkeep.py) ----------
+  async function loadUpkeep() {
+    const r = await api("/api/jarvis/upkeep");
+    if (r.ok) { upkeep = r.data; upkeepError = ""; } else upkeepError = errorText(r, "Couldn't reach Jarvis's server checks.");
+    if (view === "attention" && !searching) drawAttention();
+  }
+  function serverProblems() {
+    if (!upkeep) return [];
+    return [...((upkeep.reboot && upkeep.reboot.items) || []).map(i => ({ ...i, kind: "reboot" })),
+      ...upkeep.settings.filter(f => f.level !== "info").map(f => ({ ...f, kind: "settings" })),
+      ...upkeep.drives.disks.filter(d => !d.ok).map(d => ({ id: "disk:" + d.disk, what: d.name + ": " + d.problems.join(", "), kind: "drive" }))];
+  }
+  async function upkeepAction(body, label) {
+    upkeepBusy = label; drawAttention();
+    const r = await api("/api/jarvis/upkeep", { method: "POST", body });
+    upkeepBusy = "";
+    if (!r.ok || r.data.ok === false) toast((r.data && (r.data.text || r.data.error)) || "That didn't work.", "warn");
+    else if (r.data.text) toast(r.data.text);
+    await loadUpkeep();
+  }
+  const fmtWhen = at => { const d = new Date(at * 1000), days = Math.floor((Date.now() - d) / 864e5);
+    return (days < 1 && d.getDate() === new Date().getDate() ? "Today" : days < 2 ? "Yesterday" : d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })) + " " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); };
+  function serverSection() {
+    const s = section("SERVER", "Server checks", upkeep && upkeep.settings_at ? "Settings checked " + ago(new Date(upkeep.settings_at * 1000).toISOString()) : "");
+    if (upkeepError) { s.append(note("Couldn't check the server", upkeepError)); return s; }
+    if (!upkeep) { s.append(skeleton("list", 2)); return s; }
+    const problems = serverProblems(), list = el("div", "hub-list");
+    for (const p of problems) {
+      const row = el("div", "ap-row warn"), info = el("div", "info"), ic = el("span", "ap-ic warn"), acts = el("div", "acts");
+      info.append(el("div", "nm", p.what), el("div", "sub", p.kind === "reboot" ? "Since the server restarted " + fmtWhen(upkeep.reboot.at) : p.kind === "drive" ? "From the drive's own health readings" : "From the app's own connection test or warnings"));
+      if (p.kind === "reboot" && p.fix) acts.append(button(upkeepBusy === p.id ? "Starting…" : p.fix === "minecraft" ? "Start Minecraft" : "Start it", "small primary", () => upkeepAction({ action: "fix", id: p.id }, p.id), "play"));
+      ic.append(icon("info")); row.append(ic, info, acts); list.append(row);
+    }
+    if (problems.length) s.append(list);
+    // drives, the media drive's forecast, updates
+    const stats = el("div", "hub-stats"), media = upkeep.drives.media, up = upkeep.updates || {};
+    for (const d of upkeep.drives.disks) stats.append(stat(d.name, d.ok ? "Healthy" : "Check", (d.temp != null ? d.temp + "°C" : "") + (d.life_left != null ? " · " + d.life_left + "% life left" : "") + (d.hours ? " · " + Math.round(d.hours / 8766 * 10) / 10 + " years on" : ""), d.ok ? "" : "warn"));
+    if (media && media.free) {
+      const months = media.full_in_days ? Math.round(media.full_in_days / 30.4) : null;
+      stats.append(stat("Media drive space", [media.free, " free of " + media.size], months ? "Full in about " + (months >= 24 ? Math.round(months / 12) + " years" : months + " months") + " at " + media.per_day + " GB a day" : media.per_day != null && media.per_day <= 0 ? "Not filling up lately" : "Still measuring the rate", months && months < 3 ? "warn" : ""));
+    }
+    stats.append(stat("System updates", upkeep.restart_needed ? "Restart needed" : String(up.count ?? "?"), upkeep.restart_needed ? "To finish installing updates" : up.count ? (up.security ? up.security + " security · " : "") + "waiting" : "Up to date", upkeep.restart_needed ? "warn" : ""));
+    s.append(stats);
+    const infos = upkeep.settings.filter(f => f.level === "info");
+    if (infos.length) { const l = el("div", "hub-list"); infos.forEach(f => { const r = el("div", "hub-dl"), i = el("div", "info"); i.append(el("div", "nm", f.what)); r.append(icon("download"), i); l.append(r); }); s.append(l); }
+    if (!problems.length) s.append(note("Nothing needs you", "Everything that was running before the last restart is back, every app passes its connection tests and the drives are healthy."));
+    s.append(button(upkeepBusy === "check" ? "Testing every app…" : "Run the settings check now", "small", () => upkeepAction({ action: "check" }, "check"), "refresh"));
+    return s;
+  }
+  function changesSection() {
+    const rows = (upkeep && upkeep.changes) || [];
+    const s = section("SERVER", "Recent changes", rows.length ? "Last 14 days" : "");
+    if (!upkeep) return s;
+    if (!rows.length) { s.append(note("Nothing yet", "Restarts, app updates, package updates and anything Jarvis restarts will show here. The history started on 3 December.")); return s; }
+    const ICON = { reboot: "restart", update: "download", packages: "download", container: "list", jarvis: "star" }, list = el("div", "hub-list");
+    for (const c of changesAll ? rows : rows.slice(0, 8)) {
+      const r = el("div", "hub-dl"), info = el("div", "info");
+      info.append(el("div", "nm", c.what), el("div", "sub", fmtWhen(c.at)));
+      r.append(icon(ICON[c.kind] || "info"), info); list.append(r);
+    }
+    s.append(list);
+    if (rows.length > 8) s.append(button(changesAll ? "Show fewer" : "Show all " + rows.length, "small", () => { changesAll = !changesAll; drawAttention(); }, "list"));
+    return s;
+  }
   const looseTitle = t => String(t || "").toLowerCase().replace(/^(the|a|an) /, "").replace(/[^a-z0-9]+/g, "");
   const libraryMatch = (type, name, year) => library.find(l => l.mediaType === type && looseTitle(l.title) === looseTitle(name) && (!year || !l.year || Math.abs(l.year - year) <= 1));
   function libraryCheckSection() {
@@ -573,7 +638,7 @@
   function drawAttention() {
     const v = fresh(), data = attentionItems();
     const { blockedDownloads, needsYou, serviceIssues, externalIssues } = data;
-    const total = blockedDownloads.length + needsYou.length + serviceIssues.length + externalIssues.length;
+    const total = blockedDownloads.length + needsYou.length + serviceIssues.length + externalIssues.length + serverProblems().length;
     v.append(sectionHead("OPERATIONS", "Needs attention", total ? plural(total, "item") + (total === 1 ? " needs" : " need") + " a next step" : "Everything looks clear"));
     if (!downloads || (!autopilot && !autopilotError) || !healthLoaded) {
       v.append(note("Checking your services", "Homebase is checking download activity, Sonarr/Radarr and published app endpoints."));
@@ -611,7 +676,9 @@
       }
       s.append(list); v.append(s);
     }
+    v.append(serverSection());
     v.append(libraryCheckSection());
+    v.append(changesSection());
     // every app in one simple grid: connected (it answered, even with a sign-in page) or a problem, problems first
     const apps = Object.entries(health).sort(([a, x], [b, y]) => appBroken(y) - appBroken(x) || a.localeCompare(b));
     if (apps.length) {
@@ -628,7 +695,7 @@
     if (!total && !healthError && !downloads?.error) v.append(note("No action needed", "No failed downloads, blocked imports, disconnected media services or unreachable apps were found."));
     v.append(button("Refresh all checks", "small", async () => {
       healthLoaded = false; healthError = "";
-      await Promise.all([refreshDownloads(), loadAutopilot(), loadHealth(), loadBasics(), loadLibraryCheck(true)]);
+      await Promise.all([refreshDownloads(), loadAutopilot(), loadHealth(), loadBasics(), loadLibraryCheck(true), loadUpkeep()]);
       if (view === "attention") drawAttention();
     }, "refresh"));
   }
