@@ -1806,6 +1806,12 @@
     cancelListening: () => { stopListening(); $("said").textContent = ""; },
     sendListening: () => { if (recording) finishRecording(); },
     status: () => status,
+    // for alive.js (2026-12-03): a picture from Jarvis (a poster or backdrop id) as an object URL, or null; the page's one sound channel
+    image: async id => {
+      const res = await fetch("/api/jarvis/img/" + encodeURIComponent(id), { headers: { "x-jarvis-session": session } }).catch(() => null);
+      return res && res.ok ? URL.createObjectURL(await res.blob()) : null;
+    },
+    sound: () => { try { return sound(); } catch { return null; } },
   };
   $("signOut").addEventListener("click", () => { stopListening(); stopSpeech(); stopCapture(); stopScreenShare(); wakeStatus(""); session = ""; store.del("jarvis.session"); stopLive(); closeSheet(); goHome(); showGate("pin", "Locked. Enter your PIN."); });
 
@@ -1959,6 +1965,7 @@
     const voice = section("VOICE & LISTENING");
     voice.content.append(toggle("Jarvis's voice", voiceOn, v => setVoice(v)));
     voice.content.append(toggle('Listen for "Hey Jarvis"', wakeOn, v => setWake(v)));
+    voice.content.append(toggle("Interface sounds (soft tones; never 11pm to 8am)", store.get("jarvis.sounds") !== "off", v => store.set("jarvis.sounds", v ? "on" : "off")));
     voice.content.append(choice("Wake word sensitivity", "wakesens", [["low", "Less sensitive (fewer false starts)"], ["normal", "Normal"], ["high", "High (hears you further away)"]], store.get("jarvis.wakesens") || "normal",
       v => { store.set("jarvis.wakesens", v); if (worker) worker.postMessage({ type: "threshold", value: WAKE_LEVELS[v] }); }));
     voice.content.append(choice("Talking over Jarvis", "talkover", [["off", "Off"], ["low", "Only when you're loud"], ["normal", "Normal"], ["high", "Stops easily"]], store.get("jarvis.talkover") || "normal",

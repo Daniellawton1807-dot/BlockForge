@@ -1,7 +1,7 @@
 /* The brain (Daniel, 2026-11-13): the home screen's live map of what Jarvis has and knows, from /api/jarvis/brain, as a force graph
    filling the screen behind the panels. Drag nodes, drag the background to pan, scroll or pinch to zoom, click a node to see what it
-   links to. A tool Jarvis uses lights up with the path back to him. It draws nothing once settled, nor while an answer is open or the
-   tab is hidden, so an idle page costs no CPU. Everything from the server is drawn on the canvas or set with textContent. */
+   links to. A tool Jarvis uses lights up with the path back to him. Since 2026-12-03 it moves gently all the time it's on screen (see
+   "Alive" below), at most 30 frames a second, and draws nothing while an answer is open, it's hidden or the tab is. Everything from the server is drawn on the canvas or set with textContent. */
 (() => {
   const $ = id => document.getElementById(id);
   const KINDS = [
@@ -19,9 +19,15 @@
   let alpha = 0, raf = 0, view = { k: 0.6, px: 0, py: 0 }, drag = null, press = null, pulses = {}, fitted = false, repel = 90, linkLen = 46;
   let box = null, canvas = null, ctx = null, inspect = null, note = null, w = 0, h = 0, dpr = 1;
   const camera = { pitch: 0.48, yaw: 0, focal: 760 };
+  /* Alive (Daniel, 2026-12-03): the map drifts round slowly and each dot bobs on its own; a tool he uses sends light along the path to
+     it; while you talk the map leans in with your voice, and while he speaks a ripple goes out from him; a tapped node blooms. At most
+     30 frames a second when nothing else is moving, and nothing at all while it's off screen or the tab is hidden. */
+  const DRIFT = 0.000018, FRAME_MS = 33;
+  let tnow = 0, travellers = [], bloomAt = 0, lastTouch = 0, lastDraw = 0, lastFrame = 0;
+  const level = () => Math.max(0, Math.min(1, window.jarvisLevel || 0));
 
   window.addEventListener("jarvis:ready", e => { api = e.detail.api; if (!nodes.length) load(); });
-  window.addEventListener("jarvis:tool", e => pulse("t:" + e.detail));
+  window.addEventListener("jarvis:tool", e => { pulse("t:" + e.detail); travel("t:" + e.detail); });
 
   async function load() {
     const r = await api("brain");
@@ -40,7 +46,7 @@
     const graphNodes = data.nodes.filter(n => n.cat !== "memory" || archiveExpanded || recentMemoryIds.has(n.id));
     if (archiveCount && !archiveExpanded) graphNodes.push({ id: "m:archive", label: `Earlier memories (${archiveCount})`, cat: "memory", archive: true });
     graphNodes.forEach(n => {
-      const node = { ...n, x: 0, y: 0, z: (Math.random() - 0.5) * ({ show: 210, film: 230, tool: 150 }[n.cat] || 120), vx: 0, vy: 0, vz: 0, deg: 0, r: RADIUS[n.cat] || 3 };
+      const node = { ...n, bob: Math.random() * Math.PI * 2, x: 0, y: 0, z: (Math.random() - 0.5) * ({ show: 210, film: 230, tool: 150 }[n.cat] || 120), vx: 0, vy: 0, vz: 0, deg: 0, r: RADIUS[n.cat] || 3 };
       const ring = { skill: 170, tool: 270, service: 230, show: 430, film: 470, person: 150, memory: 200 }[n.cat] || 0, a = Math.random() * Math.PI * 2;
       node.x = Math.cos(a) * ring * (0.7 + Math.random() * 0.6); node.y = Math.sin(a) * ring * (0.7 + Math.random() * 0.6);
       if (n.cat === "core") node.z = 0;
@@ -84,8 +90,8 @@
     canvas.addEventListener("pointercancel", up);
     canvas.addEventListener("pointerleave", () => { if (hover) { hover = null; draw(); } });
     canvas.addEventListener("wheel", wheel, { passive: false });
-    new ResizeObserver(() => { resize(); draw(); }).observe(box);
-    new MutationObserver(() => { if (active()) wake(); }).observe(document.body, { attributes: true, attributeFilter: ["data-scene", "data-mode"] });
+    new ResizeObserver(() => { resize(); draw(); wake(); }).observe(box);
+    new MutationObserver(() => { if (active()) wake(); }).observe(document.body, { attributes: true, attributeFilter: ["data-scene", "data-mode", "data-tab"] });
     document.addEventListener("visibilitychange", () => { if (active()) wake(); });
     resize();
   }
@@ -142,7 +148,7 @@
     });
   }
 
-  function active() { return canvas && !document.hidden && !document.body.dataset.scene && !box.hidden; }
+  function active() { return canvas && !document.hidden && !document.body.dataset.scene && !box.hidden && box.getClientRects().length > 0; }
   function visible(n) { return n.cat === "core" || !hidden[n.cat]; }
 
   function resize() {
@@ -164,20 +170,26 @@
   function origin() { const s = space(); return { x: (s.l + s.r) / 2 + view.px, y: (s.t + s.b) / 2 + view.py }; }
   function project(n) {
     const cy = Math.cos(camera.yaw), sy = Math.sin(camera.yaw), cp = Math.cos(camera.pitch), sp = Math.sin(camera.pitch);
-    const rx = n.x * cy + n.z * sy, rz = -n.x * sy + n.z * cy;
-    const depth = n.y * sp + rz * cp, scale = camera.focal / Math.max(260, camera.focal + depth);
-    return { x: rx * scale, y: (n.y * cp - rz * sp) * scale, scale, depth };
+    const lean = document.body.dataset.mode === "listening" && n.id !== "core" ? 1 - level() * 0.09 : 1;  // pulled in a little as you speak
+    const bx = n.id === "core" ? 0 : Math.cos(tnow / 3100 + n.bob) * 2.5, by2 = n.id === "core" ? 0 : Math.sin(tnow / 2400 + n.bob) * 3.5;
+    const x = (n.x + bx) * lean, y = (n.y + by2) * lean, z = n.z * lean;
+    const rx = x * cy + z * sy, rz = -x * sy + z * cy;
+    const depth = y * sp + rz * cp, scale = camera.focal / Math.max(260, camera.focal + depth);
+    return { x: rx * scale, y: (y * cp - rz * sp) * scale, scale, depth };
   }
 
   function wake() { if (!raf && active()) raf = requestAnimationFrame(frame); }
 
-  function frame() {
+  function frame(now) {
     raf = 0;
     if (!active()) return;
-    const now = performance.now(), busy = alpha > 0.004 || drag || Object.values(pulses).some(t => t > now) || document.body.dataset.mode === "thinking";
+    now = now || performance.now();
+    const dt = Math.min(100, now - (lastFrame || now)); lastFrame = now;
+    if (!drag && now - lastTouch > 4000) camera.yaw += dt * DRIFT;  // the slow turn, paused while he's handling it
+    const fast = alpha > 0.004 || drag || travellers.length || document.body.dataset.mode !== "idle" || now - bloomAt < 900;
     if (alpha > 0.004 || drag) tick();
-    draw();
-    if (busy) raf = requestAnimationFrame(frame);
+    if (fast || now - lastDraw >= FRAME_MS) { lastDraw = now; draw(); }
+    raf = requestAnimationFrame(frame);
   }
 
   function tick() {
@@ -223,6 +235,8 @@
   function draw() {
     if (!ctx || !active()) return;
     const o = origin(), k = view.k, now = performance.now();
+    tnow = now;
+    travellers = travellers.filter(t => now - t.start < t.path.length * 420 + 600);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
     ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * o.x, dpr * o.y);
@@ -240,6 +254,40 @@
       ctx.globalAlpha *= Math.max(0.035, 1 - Math.max(0, (a.depth + b.depth) / 2) / 900);
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     }
+    // a tapped node blooms: its links light one after another
+    if (sel && now - bloomAt < 1200) {
+      const around = adj[sel.id].filter(visible), a = project(sel);
+      around.forEach((n, i) => {
+        const t = Math.max(0, Math.min(1, (now - bloomAt - i * 28) / 260));
+        if (!t) return;
+        const b = project(n);
+        ctx.globalAlpha = (1 - Math.max(0, (now - bloomAt - 700) / 500)) * 0.9; ctx.strokeStyle = COLOR[n.cat] || "#ECEDEF"; ctx.lineWidth = 2 / k;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t); ctx.stroke();
+      });
+      ctx.lineWidth = 0.8 / k;
+    }
+    // while he speaks, a ripple goes out from him
+    if (document.body.dataset.mode === "speaking") {
+      for (const off of [0, 800]) {
+        const t = ((now + off) % 1600) / 1600;
+        ctx.globalAlpha = (1 - t) * 0.35 * (0.5 + level()); ctx.strokeStyle = "#D98A2B"; ctx.lineWidth = 1.5 / k;
+        ctx.beginPath(); ctx.ellipse(0, 0, 40 + t * 420, (40 + t * 420) * Math.cos(camera.pitch), 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.lineWidth = 0.8 / k;
+    }
+    // light running along the path to a tool he's using: him, the skill, the tool, then what it talks to
+    for (const tr of travellers) {
+      const step = (now - tr.start) / 420, i = Math.floor(step);
+      if (step < 0 || i >= tr.path.length - 1) continue;  // not started yet, or arrived
+      const a = project(tr.path[i]), b = project(tr.path[i + 1]);
+      for (const lag of [0, 0.12, 0.24]) {
+        const q = Math.max(0, step - i - lag);
+        ctx.globalAlpha = 1 - lag * 3; ctx.fillStyle = lag ? "#75D8E8" : "#F6E7A8"; ctx.shadowColor = "#6EDAF3"; ctx.shadowBlur = (lag ? 8 : 16) / k;
+        ctx.beginPath(); ctx.arc(a.x + (b.x - a.x) * q, a.y + (b.y - a.y) * q, (lag ? 2 : 3.2) / k, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.shadowBlur = 0;
+    }
+    ctx.globalAlpha = 1;
     const thinking = document.body.dataset.mode === "thinking";
     if (thinking) {
       const routes = links.filter(l => l.a.id === "core" && l.b.cat === "skill").slice(0, 8);
@@ -263,7 +311,8 @@
         ctx.fillStyle = COLOR.core; ctx.beginPath(); ctx.arc(0, 0, r * 0.55, 0, Math.PI * 2); ctx.fill(); ctx.lineWidth = 0.8 / k;
         continue;
       }
-      ctx.globalAlpha = lit[n.id] ? 1 : sel ? (near[n.id] ? 1 : 0.1) : query ? (hit ? 1 : 0.12) : 0.9;
+      const fade = sel ? Math.min(1, (now - bloomAt) / 400) : 0;
+      ctx.globalAlpha = lit[n.id] ? 1 : sel ? (near[n.id] ? 1 : 0.9 - 0.8 * fade) : query ? (hit ? 1 : 0.12) : 0.9;
       ctx.fillStyle = COLOR[n.cat];
       const p = project(n), radius = (n.r + (lit[n.id] ? 2 : 0)) * p.scale;
       ctx.globalAlpha *= Math.max(0.3, 1 - Math.max(0, p.depth) / 1100);
@@ -304,6 +353,7 @@
 
   const touches = new Map();
   function down(e) {
+    lastTouch = performance.now();
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     canvas.setPointerCapture(e.pointerId);
     if (touches.size > 1) { press = null; drag = null; return; }
@@ -341,6 +391,7 @@
   }
   function wheel(e) {
     e.preventDefault();
+    lastTouch = performance.now();
     const b = canvas.getBoundingClientRect(), o = origin(), mx = e.clientX - b.left, my = e.clientY - b.top;
     const k = Math.max(0.15, Math.min(5, view.k * Math.exp(-e.deltaY * 0.0015)));
     view.px += (mx - o.x) * (1 - k / view.k); view.py += (my - o.y) * (1 - k / view.k); view.k = k;
@@ -366,7 +417,9 @@
   }
 
   function select(n) {
+    if (n && n !== sel) bloomAt = performance.now();
     sel = n || null;
+    wake();
     if (!inspect) return;
     inspect.replaceChildren();
     if (!sel) {
@@ -387,6 +440,16 @@
     acts.append(button("Clear", "", () => select(null)));
     inspect.append(k, el("b", "", sel.label), list, acts);
     draw();
+  }
+
+  function travel(id) {
+    const tool = by[id], core = by.core;
+    if (!tool || !core) return;
+    const skill = adj[id].find(n => n.cat === "skill"), services = adj[id].filter(n => n.cat === "service").slice(0, 2);
+    const path = [core, ...(skill ? [skill] : []), tool];
+    travellers.push({ path, start: performance.now() });
+    services.forEach((s, i) => travellers.push({ path: [tool, s], start: performance.now() + path.length * 420 - 420 + i * 120 }));
+    wake();
   }
 
   function pulse(id) {

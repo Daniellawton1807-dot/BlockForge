@@ -55,6 +55,10 @@
   host.prepend(svg);
   host.classList.add("jr-host");
 
+  // a ring that goes out from the middle when he taps (ripple), and the inner ring's colour for what just happened (tint)
+  const rippleRing = make("circle", { cx: 300, cy: 300, r: 110, fill: "none", stroke: CYAN, "stroke-width": 3, opacity: 0 });
+  const TINTS = { web: "#D98A2B", ok: "#4CC38A", fail: "#E5484D" };
+  let rippleAt = -1e9, tint = null, tintUntil = 0, tintAt = 0;
   let mode = "idle", mic = 0, analyser = null, buffer = null, voice = null;
   const SPEED = { idle: 1, thinking: 1.7, listening: 2.2, speaking: 2.6 };
 
@@ -82,6 +86,13 @@
     if (!document.hidden) {
       const target = mode === "listening" ? Math.min(1, mic) : mode === "speaking" ? speechLevel(now) : mode === "thinking" ? 0.2 + 0.1 * Math.sin(now / 300) : 0.08 + 0.04 * Math.sin(now / 900);
       smooth += (target - smooth) * Math.min(1, dt * 14);
+      window.jarvisLevel = smooth;  // the brain map leans in with it
+      const rp = (now - rippleAt) / 700;
+      if (rp < 1) { rippleRing.setAttribute("r", (110 + rp * 190).toFixed(1)); rippleRing.setAttribute("opacity", (0.7 * (1 - rp)).toFixed(2)); }
+      else if (rp < 1.2) rippleRing.setAttribute("opacity", 0);
+      if (tint && tintUntil && now > tintUntil) { tint = null; innerRing.setAttribute("stroke", CYAN); innerRing.style.opacity = ""; }
+      if (tint === "fail" && now - tintAt < 700) innerRing.style.opacity = Math.sin(now / 35) > 0 ? "1" : "0.35";  // a red flicker
+      else if (tint === "fail") innerRing.style.opacity = "";
       const speed = SPEED[mode] || 1;
       for (const r of rings) { r.angle = (r.angle + r.speed * speed * dt) % 360; r.g.setAttribute("transform", `rotate(${r.angle.toFixed(2)} 300 300)`); }
       const s = 1 + smooth * 0.1;
@@ -112,5 +123,13 @@
     // the real level of his voice, on computers: jarvis.js routes it through the page's one sound channel and hands over its analyser
     analyser(a) { analyser = a; buffer = new Uint8Array(a.fftSize); },
     quiet() { voice = null; },
+    ripple() { rippleAt = performance.now(); },
+    // what just happened, as the inner ring's colour: "web" (searching; stays until cleared), "ok", "fail"; null puts it back
+    tint(kind, ms) {
+      tint = TINTS[kind] ? kind : null; tintAt = performance.now();
+      tintUntil = tint && ms ? tintAt + ms : 0;
+      innerRing.setAttribute("stroke", tint ? TINTS[kind] : CYAN);
+      innerRing.style.transition = "stroke .35s";
+    },
   };
 })();
