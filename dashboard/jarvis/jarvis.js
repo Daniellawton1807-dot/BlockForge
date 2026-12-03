@@ -252,10 +252,9 @@
      It plays ElevenLabs as the audio arrives; if that fails, the browser's own voice takes over and the page says so. */
   const SILENCE = "data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4Ljc2LjEwMAAAAAAAAAAAAAAA//tQxAADB8AhSmxhIIEVCSiJrDCQBTcu3UrAIwUdkRgQbFAZC1CQEwTJ9mjRvBA4UOLD8nKVOWfh+UlK3z/177OXrfOdKl7pyn3Xf//WreyTRUoAWgBgkOAGbZHBgG1OF6zM82DWbZaUmMBptgQhGjsyYqc9ae9XFz280948NMBWInljyzsNRFLPWdnZGWrddDsjK1unuSrVN9jJsK8KuQtQCtMBjCEtImISdNKJOopIpBFpNSMbIHCSRpRR5iakjTiyzLhchUUBwCgyKiweBv/7UsQbg8isVNoMPMjAAAA0gAAABEVFGmgqK////9bP/6XCykxBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqq";
   const player = new Audio();
-  /* One sound channel for the whole page (Daniel, 2026-12-02: "the popping sound"): every audio context opened or closed switches the
-     speakers on or off, which pops. The mic, the chime, the reactor and (not on iPhone) his voice share this one, opened at the first
-     tap and never closed. On iPhone his voice stays on the audio element (routing it can silence it) and Safari is told up front that
-     the page plays and records, so it doesn't flip the phone's sound between the two. */
+  /* One sound channel for what the page plays (Daniel, 2026-12-02: "the popping sound"): every audio context opened or closed switches
+     the speakers on or off, which pops. The chime, the reactor and (not on iPhone, where routing it can silence it) his voice share this
+     one, opened at the first tap and never closed. The mic keeps its own (see openMic): sharing this one cut off what he said. */
   const APPLE_TOUCH = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   let soundCtx = null, voiceRouted = false;
   function sound() {
@@ -275,10 +274,6 @@
       voiceRouted = true;
     }
     return soundCtx;
-  }
-  function recordingSession() {  // iPhone: one audio mode for listening and speaking
-    try { if (APPLE_TOUCH && navigator.audioSession && navigator.audioSession.type !== "play-and-record") navigator.audioSession.type = "play-and-record"; }
-    catch { /* older Safari: it picks the mode itself */ }
   }
   let paused = null;  // his reply, paused while someone talks over him
   let voiceRefused = false, speaking = false, voiceOn = store.get("jarvis.voice") !== "off", unlocked = false, speechQueue = [], speechToken = 0;
@@ -1316,28 +1311,28 @@
   // iOS asks permission every time the mic is opened, and a Home Screen app has no "always allow". Stopping and starting it is also
   // what you hear, so there the mic stays open once allowed, and is only ever sent anywhere while listening for a command or the wake word.
   const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  let workletLoaded = false;
   function micAlive() { return mic && mic.stream.getAudioTracks().some(t => t.readyState === "live"); }
   async function openMic() {
     if (micAlive()) return true;
     closeMic();
     if (!navigator.mediaDevices || !window.AudioWorkletNode) { $("said").textContent = "This browser can't use the microphone here. Type your command instead."; return false; }
-    let stream;
+    // The mic keeps its own audio context, made after the mic is open so it runs at the mic's own rate (2026-12-03: sharing the page's
+    // sound channel, made before the mic, cut the start off what he said, "what's the tallest building" heard as "building in the world")
+    let stream, ctx;
     try {
-      recordingSession();
-      const ctx = sound();  // opened by this tap, if it wasn't already
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
-      if (!workletLoaded) { await ctx.audioWorklet.addModule("wake-capture.js?v=2"); workletLoaded = true; }
+      ctx = new AudioContext();  // the device's own rate: forcing 16 kHz can restart its audio hardware, which you can hear
+      await ctx.audioWorklet.addModule("wake-capture.js?v=2");
       const node = new AudioWorkletNode(ctx, "wake-capture", { numberOfOutputs: 0 });
-      const source = ctx.createMediaStreamSource(stream);
-      source.connect(node);
+      ctx.createMediaStreamSource(stream).connect(node);
       node.port.onmessage = e => onBlock(e.data);
-      mic = { stream, ctx, node, source };
+      mic = { stream, ctx, node };
       ctx.resume().catch(() => {});
       return true;
     } catch (error) {
       console.warn("microphone:", error && error.name, error && error.message);
       if (stream) stream.getTracks().forEach(t => t.stop());
+      if (ctx) ctx.close().catch(() => {});
       $("said").textContent = error && error.name === "NotAllowedError" ? "Microphone access is blocked for this site." : "I couldn't start the microphone.";
       return false;
     }
@@ -1345,8 +1340,8 @@
   function closeMic() {
     if (!mic) return;
     mic.stream.getTracks().forEach(t => t.stop());
-    try { mic.source.disconnect(); mic.node.port.onmessage = null; mic.node.disconnect(); } catch { /* already gone */ }
-    mic = null; preroll = [];  // the sound channel stays open: closing it is what pops
+    mic.ctx.close().catch(() => {});
+    mic = null; preroll = [];
   }
 
   function onBlock(block) {
