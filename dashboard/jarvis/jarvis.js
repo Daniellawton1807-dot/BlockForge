@@ -1432,8 +1432,10 @@
     };
     rec.onend = () => {
       if (d.restart) { if (recording === r) startDevice(r); return; }
-      d.ended = true; d.waiters.splice(0).forEach(f => f());
-      if (recording === r && d.final && d.text) finishRecording();  // it heard him finish: no need to wait for the quiet
+      d.ended = true; d.endAt = (r.base || 0) + (r.judged || r.blocks.length); d.waiters.splice(0).forEach(f => f());
+      // it thinks he's finished: believe it only if the mic has heard a moment's quiet too (2026-12-03: it stopped at his first pause,
+      // mid-sentence, and that was sent); otherwise the recording carries on and the quiet decides
+      if (recording === r && d.final && d.text && r.silent >= 8) finishRecording();
       if (IOS && wakeOn) setTimeout(() => { if (!micAlive() && !recording) { stopCapture(); startCapture(); } }, 400);  // iOS may take the mic for itself
     };
     try { rec.start(); } catch (error) { d.failed = String(error); d.ended = true; }
@@ -1445,6 +1447,8 @@
       try { d.rec.stop(); } catch { /* already stopping */ }
       await new Promise(done => { d.waiters.push(done); setTimeout(done, 1500); });
     }
+    // he kept talking after the device's recogniser had stopped: its text is only the start, so the whole recording goes to the server
+    if (d.endAt != null && r.lastSpeech != null && r.lastSpeech > d.endAt + 6) { console.debug("device recogniser stopped early: using the server"); return ""; }
     return d.failed ? "" : d.text;
   }
   function startListening(fromWake) {

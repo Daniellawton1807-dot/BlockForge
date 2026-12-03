@@ -5,7 +5,9 @@
   const QUICK_QUIET = 25, LONG_QUIET = 40, QUICK_TALK = 12, LONG_TALK = 40;
   // with Silero: speech starts at 0.5 and carries on down to 0.3, so a soft syllable doesn't break it; quieter than a quarter of his own
   // voice is still the TV or someone across the room, however speech-like
-  const VAD_ON = 0.5, VAD_HOLD = 0.3, VAD_FLOOR = 0.004, VAD_OVER_NOISE = 2, VAD_SHARE = 0.4;  // 6 dB over the room as it was before he spoke: a TV's
+  // 2026-12-03 (he was cut off as longer sentences trailed off): 40% of his loudest to start counting as him, but only 15% to carry on
+  // once he's talking, and his loudest fades in seconds rather than ten, so a loud start doesn't make the quieter rest "the TV"
+  const VAD_ON = 0.5, VAD_HOLD = 0.3, VAD_FLOOR = 0.004, VAD_OVER_NOISE = 2, VAD_SHARE = 0.4, VAD_HOLD_SHARE = 0.15, PEAK_FADE = 0.985;  // 6 dB over the room as it was before he spoke: a TV's
   // dialogue is speech too, so it has to be told apart by loudness, and before he says anything his own level isn't known yet
   const LEARN_BLOCKS = 6, VOICE_SHARE = 0.25, TAIL_BLOCKS = 6;  // well below his own level is someone across the room, and counts as quiet
 
@@ -28,8 +30,8 @@
     const speechy = p >= VAD_ON || (r.talking && p >= VAD_HOLD);
     // his voice is the loudest speech in the recording (he's nearest the mic): followed as a slowly fading peak, so once he's spoken,
     // voices well below him (the TV's) are quiet, even if they were there first
-    if (speechy) r.peak = Math.max(level, (r.peak || 0) * 0.995);
-    const his = r.peak ? r.peak * VAD_SHARE : 0;
+    if (speechy) r.peak = Math.max(level, (r.peak || 0) * PEAK_FADE);
+    const his = r.peak ? r.peak * (r.talking ? VAD_HOLD_SHARE : VAD_SHARE) : 0;
     if (speechy && level > Math.max(VAD_FLOOR, (noise || 0) * VAD_OVER_NOISE, his)) {
       r.speech++; r.silent = 0; r.talking = true; r.lastSpeech = (r.base || 0) + r.judged;
       r.voice = r.voice ? r.voice * 0.92 + level * 0.08 : level;
