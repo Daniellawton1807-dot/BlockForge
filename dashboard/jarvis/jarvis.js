@@ -207,6 +207,7 @@
     const autoDismiss = Boolean((plainAnswer || (r.view && !keepResultUntilClosed(r.view, r.text))) && voiceOn && r.text);
     clearTimeout(resultDismissTimer); resultAutoDismiss = false;
     seenView = r.view_at || seenView;
+    $("webSearchPeek").hidden = true;  // the search is over, whatever it found
     $("said").textContent = plainAnswer || ["notice", "error", "web", "media", "home"].includes(type) ? "" : r.text;
     $("stage").classList.remove("stale");
     if (type !== "notice") hideToast();
@@ -1038,6 +1039,13 @@
     WEB_FIELDS.forEach(k => { if (e[k] !== undefined) webState[k] = e[k]; });
     webState.live = e.stage !== "done";
     if (e.stage === "searching" && turnOpen) acknowledge();
+    // Only a search that shows something (a page it's reading through, or the page itself) takes the big window (Daniel, 2026-12-03).
+    // A plain answer searches under a small "searching" pill above the command bar, and the answer lands in the "you asked" card.
+    const showcase = !webState.hide_page || webState.mode === "walk" || webState.mode === "page";
+    if (!showcase && !$("stage").querySelector(".web")) {
+      if (webState.live) updateWebSearchPeek(); else $("webSearchPeek").hidden = true;
+      return;
+    }
     $("webSearchPeek").hidden = true;
     drawWeb();
     if (e.stage === "done" && webState.mode === "walk" && webState.points.length) startWalk();

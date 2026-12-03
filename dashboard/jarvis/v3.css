@@ -194,3 +194,8 @@ body.v3 .tabs{pointer-events:auto}
 @media (max-width:700px){.reactor-corner{right:12px;bottom:calc(138px + env(safe-area-inset-bottom));width:84px;height:84px}}
 @media (min-width:701px) and (max-width:1199px){body.v3:not([data-scene]) .tabs [data-tab=today]{display:none}}
 
+/* the web search pill (2026-12-03): just above the command bar, wherever the bar is */
+@media (max-width:700px){body.v3:not([data-scene]) .web-search-peek{bottom:calc(134px + env(safe-area-inset-bottom));width:calc(100vw - 24px)}}
+@media (min-width:701px) and (max-width:1199px){body.v3:not([data-scene]) .web-search-peek{left:112px;right:378px;width:auto;transform:none;bottom:88px}}
+@media (min-width:1200px){body.v3:not([data-scene]) .web-search-peek{left:330px;right:362px;width:auto;transform:none;bottom:88px}}
+
