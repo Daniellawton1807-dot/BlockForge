@@ -269,3 +269,4 @@ body.v3 .sources-line{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:basel
 body.v3 .sources-line small{letter-spacing:.12em;font-size:.62rem}
 body.v3 .sources-line a{color:var(--dim);text-decoration:underline;text-underline-offset:2px}
 @media (max-width:600px){body.v3 table.compare.long{font-size:.86rem}body.v3 table.compare.long td,body.v3 table.compare.long th{padding:6px 7px}}
+body.v3 .stage.result-window.fit{bottom:auto;max-height:calc(100dvh - var(--result-top) - var(--result-bottom))}

@@ -543,7 +543,8 @@
     emptyStage();
     if (document.body.dataset.scene) setScene(null);
     const stage = $("stage");
-    stage.hidden = false; stage.className = "stage result-window";
+    // answers, lists and tables are only as tall as what's in them (Daniel, 2026-12-11: two films in a full-height window)
+    stage.hidden = false; stage.className = "stage result-window" + (["reading", "answer"].includes(scene) ? " fit" : "");
     $("app").append(stage);
     $("resultScrim").hidden = false; $("resultScrim").classList.remove("is-closing");
     stage.append(stageHead(title || String(scene || "JARVIS").toUpperCase()));
