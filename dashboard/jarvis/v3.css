@@ -257,3 +257,15 @@ body.v3.more-open .dock{animation:spring-up .42s cubic-bezier(.2,1.35,.4,1)}
 body.v3 button{transition:transform .12s ease,background-color .2s,border-color .2s}
 body.v3 button:active{transform:scale(.96)}
 @media (prefers-reduced-motion:reduce){body.v3 *,.poster-bg i,.stage.result-window.fly{animation:none!important}}
+
+/* web answers with many rows (2026-12-11): compact, every row readable, numbers lined up */
+body.v3 .verdict.lead{margin:0 0 14px;font-size:clamp(1rem,1.4vw,1.2rem)}
+body.v3 table.compare.long{font-size:clamp(.92rem,1.2vw,1.05rem)}
+body.v3 table.compare.long td,body.v3 table.compare.long th{padding:7px 10px}
+body.v3 table.compare.long tr:nth-child(even) td{background:#ffffff06}
+body.v3 table.compare td{font-variant-numeric:tabular-nums}
+body.v3 table.compare td:first-child{white-space:nowrap}
+body.v3 .sources-line{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;margin:14px 0 0;font-size:.8rem;color:var(--dim)}
+body.v3 .sources-line small{letter-spacing:.12em;font-size:.62rem}
+body.v3 .sources-line a{color:var(--dim);text-decoration:underline;text-underline-offset:2px}
+@media (max-width:600px){body.v3 table.compare.long{font-size:.86rem}body.v3 table.compare.long td,body.v3 table.compare.long th{padding:6px 7px}}

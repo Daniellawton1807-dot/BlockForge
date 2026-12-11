@@ -601,6 +601,17 @@
       sentences.forEach(addDetails);
     }
   }
+  function drawSources(sources, stage) {  // where a web answer came from, small, under it
+    if (!sources || !sources.length) return;
+    const row = el("p", "sources-line");
+    row.append(el("small", "", "SOURCES"));
+    sources.forEach(src => {
+      const a = el(/^https?:\/\//.test(src.url) ? "a" : "span", "", src.site || src.title || "");
+      if (a.tagName === "A") { a.href = src.url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.title = src.title || ""; }
+      row.append(a);
+    });
+    stage.append(row);
+  }
   function stageHead(title) {
     const head = el("div", "stage-head");
     head.append(el("h3", "", title));
@@ -881,13 +892,16 @@
       const stage = openStage(v.title || "JARVIS ANSWER", scene), card = el("div", "answer-card");
       appendReadableText(card, v.say, "readable-copy");
       stage.append(card);
-      if (v.points && v.points.length) { const u = el("ul", "points"); v.points.forEach((t, i) => { const li = el("li", "", t); li.style.animationDelay = i * 60 + "ms"; u.append(li); }); stage.append(u); }
+      if (v.points && v.points.length) { const u = el("ul", "points"); v.points.forEach((t, i) => { const li = el("li", "", t); li.style.animationDelay = Math.min(i, 12) * 50 + "ms"; u.append(li); }); stage.append(u); }
+      drawSources(v.sources, stage);
     } else if (v.type === "table") {
-      const stage = openStage(v.title, scene), scroll = el("div", "scrollx"), table = el("table", "compare");
+      // many things he asked for, all of them (Daniel, 2026-12-11): the headline first, then every row, then where it came from
+      const stage = openStage(v.title || "JARVIS", scene), scroll = el("div", "scrollx"), table = el("table", "compare" + (v.rows.length > 8 ? " long" : ""));
+      if (v.verdict) stage.append(el("p", "verdict lead", v.verdict));
       if (v.columns && v.columns.length) { const tr = el("tr"); v.columns.forEach(c => tr.append(el("th", "", c))); table.append(tr); }
       v.rows.forEach(r => { const tr = el("tr"); r.forEach(c => tr.append(el("td", "", c))); table.append(tr); });
       scroll.append(table); stage.append(scroll);
-      if (v.verdict) stage.append(el("p", "verdict", v.verdict));
+      drawSources(v.sources, stage);
     } else if (v.type === "sections") {
       const stage = openStage(v.title, scene), wide = window.innerWidth > 1000;
       v.sections.forEach((s, i) => { const d = el("details", "part"); d.open = wide || i === 0; d.style.animationDelay = i * 70 + "ms"; d.append(el("summary", "", s.heading), el("p", "", s.body)); stage.append(d); });
