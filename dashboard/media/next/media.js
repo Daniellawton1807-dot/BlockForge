@@ -115,7 +115,22 @@
     S.err = cfg.ok ? "" : (cfg.data?.error || "Couldn't reach Sonarr and Radarr.");
     if (cfg.ok) S.services = cfg.data.services || []; if (lib.ok) S.library = lib.data.items || [];
   }
-  async function loadDownloads() { const r = await api("/api/downloads"); if (r.ok) S.downloads = r.data; else if (!S.downloads) S.downloads = { items: [], error: r.data?.error || "Couldn't load the queue." }; badges(); }
+  // A finished download must never slide back: once an item has shown 100% or "Importing", later readings that dip (a downloader
+  // re-checking or unpacking, Sonarr briefly reporting sizes again) don't pull it back to a lower percentage or to "Downloading".
+  const memo = new Map();
+  function steady(list) {
+    const now = Date.now();
+    for (const i of list) {
+      const key = String(i.downloadId || i.torrentHash || i.nzoId || i.id || i.name).toLowerCase(), m = memo.get(key) || { peak: 0, imp: false };
+      if (i.lifecycle === "importing" || i.lifecycle === "blocked" || i.lifecycle === "imported") m.imp = true;
+      else if (m.imp && i.lifecycle === "downloading" && !/paused|queued/i.test(i.status || "")) { i.lifecycle = "importing"; i.status = "Importing"; i.progress = 100; i.etaSeconds = null; }
+      if (i.lifecycle === "downloading" || i.lifecycle === "importing") { m.peak = Math.max(m.peak, Number(i.progress) || 0); if (m.peak > (Number(i.progress) || 0) && !/paused|queued/i.test(i.status || "")) i.progress = m.peak; }
+      m.at = now; memo.set(key, m);
+    }
+    for (const [k, m] of memo) if (now - m.at > 15 * 60e3) memo.delete(k);
+    return list;
+  }
+  async function loadDownloads() { const r = await api("/api/downloads"); if (r.ok) { if (Array.isArray(r.data?.items)) steady(r.data.items); S.downloads = r.data; } else if (!S.downloads) S.downloads = { items: [], error: r.data?.error || "Couldn't load the queue." }; badges(); }
   async function loadAutopilot() { const r = await api("/api/autopilot"); if (r.ok) S.autopilot = r.data; badges(); }
   async function loadCalendar() { const r = await api("/api/media/calendar?days=21"); if (r.ok) S.calendar = r.data.items || []; }
   async function loadDiscover() {
@@ -306,6 +321,11 @@
       const st = el("div", "st"); for (const t of [isBad ? (i.lifecycle === "failed" ? "Failed" : "Import blocked") : paused ? "Paused" : i.lifecycle === "importing" ? "Importing" : i.lifecycle === "waiting" ? "Waiting to import" : pct + "%", eta, i.service, i.source].filter(Boolean)) st.append(el("span", null, t)); info.append(st);
       const acts = el("div", "acts");
       if (i.lifecycle === "downloading") { if (i.queuePos > 1 && !paused) acts.append(ib("top", "Move to the front", () => dlAct(i, "top"))); acts.append(ib(paused ? "play" : "pause", paused ? "Resume" : "Pause", () => dlAct(i, paused ? "resume" : "pause"))); }
+      if (i.serviceKey && i.queueId && (i.lifecycle === "blocked" || (i.lifecycle === "importing" && /waiting/i.test(i.status || "")))) {   // stuck needing a hand import: one tap, or pick the files
+        const go = el("button", "au-btn sm pri", "Import now"); go.type = "button"; go.onclick = async e => { e.stopPropagation(); go.disabled = true; go.textContent = "Importing…"; haptic(8); const ok = await fixQueue(i, "import"); if (ok) { await loadDownloads(); render(); } else { go.disabled = false; go.textContent = "Import now"; } };
+        const pick = el("button", "au-btn sm", "Choose files"); pick.type = "button"; pick.onclick = e => { e.stopPropagation(); window.MN.tools?.openImport({ ...i, label: String(i.name || "").replace(/[._]+/g, " ") }); };
+        acts.append(go, pick);
+      }
       if (isBad) acts.append(ib("again", "Find another release", () => dlAct(i, "replace")));
       acts.append(ib("trash", "Remove from the queue", () => { if (confirm("Remove this from the queue?")) dlAct(i, "remove"); }));
       row.append(info, acts);
@@ -328,7 +348,8 @@
     const rm = el("button", "au-btn", "Remove"); rm.type = "button"; rm.onclick = async () => { if (!confirm("Remove this download?")) return; if (it.kind === "ap" && it.n.serviceKey && it.n.queueId) { if (await fixQueue(it.n, "remove")) vanish(1); } else if (it.kind === "dl") { await dlAct(it.d, "remove"); } };
     const later = el("button", "au-btn", "Not now"); later.type = "button"; later.onclick = () => vanish(-1);
     const fixImport = it.kind === "ap" && it.n.downloadId && it.n.serviceKey ? Object.assign(el("button", "au-btn", "Fix the import"), { type: "button", onclick: () => window.MN.tools?.openImport({ ...it.n, label: it.title }) }) : null;
-    acts.append(f, ...(fixImport ? [fixImport] : []), rm, later); card.append(acts); wrap.append(hl, hr, card);
+    const importNow = it.kind === "ap" && it.n.downloadId && it.n.serviceKey && it.n.queueId ? Object.assign(el("button", "au-btn", "Import now"), { type: "button", onclick: async function () { this.disabled = true; this.textContent = "Importing…"; if (await fixQueue(it.n, "import")) vanish(1); else { this.disabled = false; this.textContent = "Import now"; } } }) : null;
+    acts.append(f, ...(importNow ? [importNow] : []), ...(fixImport ? [fixImport] : []), rm, later); card.append(acts); wrap.append(hl, hr, card);
     function vanish(dir) { card.style.transform = `translateX(${dir * 140}%)`; wrap.classList.add("gone"); haptic(8); if (dir < 0) { S.dismissed[it.key] = Date.now() + 24 * 3600e3; save(); sayAct("Hidden for a day.", "Undo", () => { delete S.dismissed[it.key]; save(); render(); }); } setTimeout(() => { wrap.remove(); badges(); if (!needs().length) render(); }, 360); }
     let x0 = null, dx = 0;
     card.addEventListener("pointerdown", e => { if (e.target.closest("button,a")) return; x0 = e.clientX; dx = 0; card.classList.add("drag"); card.setPointerCapture(e.pointerId); });

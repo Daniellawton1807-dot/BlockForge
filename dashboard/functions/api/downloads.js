@@ -240,7 +240,8 @@ async function sabItems(env) {
     .map((slot, index) => {
       const paused = /pause/i.test(String(slot?.status || ""));
       const queued = /queued|pending/i.test(String(slot?.status || ""));
-      const importing = Number(slot.percentage) >= 100 && !paused;
+      const afterwork = /verif|repair|extract|unpack|moving|running|check|post/i.test(String(slot?.status || ""));   // SABnzbd finishing the files off: the download itself is done
+      const importing = (Number(slot.percentage) >= 100 || afterwork) && !paused;
       return {
         id: "sabnzbd-" + (slot.nzo_id || index),
         nzoId: String(slot.nzo_id || ""),
@@ -248,7 +249,7 @@ async function sabItems(env) {
         source: "SABnzbd",
         name: displayName(slot.filename),
         category: mediaType(slot.cat),
-        progress: Math.max(0, Math.min(100, Number(slot.percentage))),
+        progress: importing ? 100 : Math.max(0, Math.min(100, Number(slot.percentage))),
         etaSeconds: paused || queued ? null : sabEta(slot.timeleft, slot.status),
         status: paused ? "Paused" : queued ? "Queued" : importing ? "Importing" : displayName(slot.status || "Downloading").slice(0, 32),
         lifecycle: importing ? "importing" : "downloading"

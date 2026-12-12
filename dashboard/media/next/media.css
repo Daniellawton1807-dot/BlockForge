@@ -152,3 +152,5 @@
 
 .au-toast.has-act { pointer-events: auto; } .au-toast .act { all: unset; cursor: pointer; margin-left: 10px; padding: 2px 12px; border-radius: 999px; font-weight: 700; color: #07090f; background: var(--grad); }
 .mn-spark { width: 200px; height: 44px; flex: none; } .mn-ap .mn-sort { margin-left: 0; }
+
+.mn-dl .acts:has(.au-btn) { opacity: 1; align-items: center; flex-wrap: wrap; justify-content: flex-end; } .mn-dl .au-btn.sm { height: 36px; padding: 0 14px; font-size: 13px; }

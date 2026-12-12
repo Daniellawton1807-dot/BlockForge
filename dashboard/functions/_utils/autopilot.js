@@ -222,6 +222,11 @@ export async function fixQueueItem(env, serviceKey, queueId, fix) {
   const queue = await queueOf(env, service), record = queue.find(r => r.id === queueId);
   if (!record) throw new Error("It's no longer in the queue. Refresh to see where it went.");
   const group = record.downloadId ? queue.filter(r => r.downloadId === record.downloadId) : [record];
+  if (fix === "import") {   // the same hand import Autopilot does, started by a person for this one download
+    const n = await manualImport(env, group);
+    if (!n) throw new Error("I couldn't match the files to the right " + (service.type === "tv" ? "episode" : "film") + " with certainty. Use Choose files to pick them by hand.");
+    return "Importing " + n + " file" + (n === 1 ? "" : "s") + " for " + record.title + ". It'll show in your library in a moment.";
+  }
   if (fix === "usenet") {   // swap a torrent for a Usenet copy, whatever quality it comes in, as long as the profile allows it
     const ids = [...new Set(group.map(r => service.type === "tv" ? r.episodeId : r.movieId).filter(Boolean))];
     if (ids.length !== 1) throw new Error("That's a whole season in one download, so I can't swap it for single Usenet files.");
