@@ -20,9 +20,11 @@ export async function onRequest({ env, request }) {
   };
   try {
     if (what === "net") {
-      const nets = (await get("network")).filter(n => n.interface_name && n.interface_name !== "lo");
-      const eth = nets.sort((a, b) => (num(b.bytes_recv_rate_per_sec) + num(b.bytes_sent_rate_per_sec)) - (num(a.bytes_recv_rate_per_sec) + num(a.bytes_sent_rate_per_sec)))[0] || {};
-      return json({ iface: eth.interface_name || "", downBps: num(eth.bytes_recv_rate_per_sec), upBps: num(eth.bytes_sent_rate_per_sec), at: Date.now() });
+      // Glances sits in its own network namespace, so the real card is read by Jarvis (host network): live down and up
+      const r = await env.ARR_BRIDGE.fetch(new Request("https://homebase-arr-bridge/netrate", { headers: { "x-homebase-service": "jarvis" } }));
+      if (!r.ok) throw new Error("Network readings returned HTTP " + r.status + ".");
+      const n = await r.json();
+      return json({ iface: String(n.iface || ""), downBps: num(n.downBps), upBps: num(n.upBps), at: Date.now() });
     }
     const [containers, history] = await Promise.all([
       get("containers"),

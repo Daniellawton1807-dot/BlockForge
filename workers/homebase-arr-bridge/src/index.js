@@ -88,8 +88,11 @@ async function sampleMetrics(env) {
   };
   try {
     const [cpu, mem, net, cont] = await Promise.all([get("cpu"), get("mem"), get("network"), get("containers")]);
-    const eth = (Array.isArray(net) ? net : []).filter(n => n.interface_name && n.interface_name !== "lo")
-      .sort((a, b) => (b.bytes_recv_rate_per_sec || 0) + (b.bytes_sent_rate_per_sec || 0) - (a.bytes_recv_rate_per_sec || 0) - (a.bytes_sent_rate_per_sec || 0))[0] || {};
+    let eth = {};
+    try {   // Glances runs in its own network namespace; Jarvis shares the host's, so it reads the real card
+      const r = await jarvis(new Request("https://bridge/netrate"), env, "netrate"), j = r.ok ? await r.json() : null;
+      if (j) eth = { bytes_recv_rate_per_sec: j.downBps, bytes_sent_rate_per_sec: j.upBps };
+    } catch {}
     const top = (Array.isArray(cont) ? cont : []).map(c => ({ n: String(c.name || "").slice(0, 60), c: Math.round(((c.cpu && c.cpu.total) ?? c.cpu_percent ?? 0) * 10) / 10, m: Math.round(Number(c.memory_usage || (c.memory && c.memory.usage) || 0)) }))
       .sort((a, b) => b.c - a.c).slice(0, 3);
     const point = { t: Date.now(), cpu: Math.round(Number(cpu.total) * 10) / 10, mem: Math.round(Number(mem.percent) * 10) / 10, down: Math.round(eth.bytes_recv_rate_per_sec || 0), up: Math.round(eth.bytes_sent_rate_per_sec || 0), top };
@@ -98,7 +101,7 @@ async function sampleMetrics(env) {
     points.push(point); if (points.length > METRICS_POINTS) points = points.slice(-METRICS_POINTS);
     await env.AUTOPILOT.put(METRICS_KEY, JSON.stringify({ points }));
     await rollDaily(env, point, await uptimeSeconds(get));
-    console.log("metrics sampled: " + points.length + " points");
+    console.log("metrics sampled: " + points.length + " points, down " + point.down + " B/s, up " + point.up + " B/s");
   } catch (error) { console.log("metrics sample failed: " + error.message); }
 }
 
@@ -132,7 +135,7 @@ async function glances(request, env, path) {
 }
 
 // Jarvis: the Pages Function has already checked the Homebase sign-in. Only this Worker holds JARVIS_TOKEN.
-const JARVIS_PATHS = new RegExp("^(state|events|today|brain|settings|control|pin|chat|confirm|stt|vision|tts|upkeep|throttle|twin|photos|streamer/play|tts/[a-f0-9]{40}|img/[A-Za-z0-9]{1,64})$");
+const JARVIS_PATHS = new RegExp("^(state|events|today|brain|settings|control|pin|chat|confirm|stt|vision|tts|upkeep|throttle|twin|photos|netrate|streamer/play|tts/[a-f0-9]{40}|img/[A-Za-z0-9]{1,64})$");
 async function jarvis(request, env, path) {
   const method = request.method.toUpperCase();
   if (!["GET", "POST"].includes(method)) return json({ error: "Method not allowed." }, 405);
