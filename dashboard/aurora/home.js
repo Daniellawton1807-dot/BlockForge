@@ -247,7 +247,7 @@
   paintScene(); paintChips(); paintLive(); paintVitals(); paintApps(); mood();
   loadMetrics(); loadHealth();
   gate({ message: "Sign in to see your TVs, downloads, tonight's episodes and the Minecraft server.", onReady() {
-    loadPrivate(); setInterval(() => { if (!document.hidden) loadPrivate(); }, 20000);
+    loadHealth(); loadPrivate(); setInterval(() => { if (!document.hidden) loadPrivate(); }, 20000);
   } });
   setInterval(() => { if (!document.hidden) loadMetrics(); }, 15000);
   setInterval(() => { if (!document.hidden) loadHealth(); }, 120000);
