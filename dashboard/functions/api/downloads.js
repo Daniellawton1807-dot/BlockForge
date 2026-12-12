@@ -446,10 +446,15 @@ export async function onRequest({ env, request }) {
     try {
       const response = await arrCall(env, service, "api/v3/history?page=1&pageSize=30&sortKey=date&sortDirection=descending" + (service.type === "tv" ? "&includeEpisode=true" : "&includeMovie=true"));
       const records = Array.isArray(response) ? response : Array.isArray(response?.records) ? response.records : [];
+      // the newest "grabbed" or "imported" event per episode/film: a failure older than that was dealt with (retried or imported)
+      const itemOf = r => String(r.episodeId || r.movieId || "");
+      const moved = new Map();
+      for (const r of records) if (/grabbed|downloadfolderimported|downloaded|imported/i.test(String(r.eventType || r.event || ""))) { const k = itemOf(r), t = Date.parse(r.date || 0); if (k && t > (moved.get(k) || 0)) moved.set(k, t); }
       return records.filter(record => /downloadfolderimported|downloaded|imported|fail|error/i.test(String(record.eventType || record.event || ""))).map((record, index) => {
         const event = String(record.eventType || record.event || "");
         const failed = /fail|error/i.test(event);
         if (failed && (record.episode?.hasFile || record.movie?.hasFile)) return null;   // a failed upgrade attempt: the copy in the library is fine
+        if (failed && itemOf(record) && (moved.get(itemOf(record)) || 0) > Date.parse(record.date || 0)) return null;   // already retried or imported since
         const title = displayName(record.sourceTitle || record.data?.sourceTitle || record.series?.title || record.movie?.title || record.message || "Media download");
         return {
           id: "arr-" + service.key + "-" + String(record.id || index),

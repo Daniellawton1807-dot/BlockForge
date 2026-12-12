@@ -369,7 +369,9 @@
     S.tvs = keys.map((k, i) => ({ key: k, name: TVS[k], online: !!(tv[i].ok && tv[i].data.online), p: tv[i].ok && tv[i].data.playing ? tv[i].data.playing : null })); S.tvAt = Date.now();
     const items = dl.ok ? dl.data.items || [] : [];
     S.dl = items.filter(i => i.lifecycle === "downloading" || i.lifecycle === "importing").map(i => ({ label: i.label || String(i.name || "").replace(/[._]+/g, " "), progress: Number(i.progress) || 0, eta: i.eta || "" }));
-    S.stuck = items.filter(i => i.lifecycle === "blocked" || i.lifecycle === "failed").length;
+    // not the ones already cleared from the Media page (the bin hides failed history entries, "Not now" hides a card for a day)
+    const J = (k, d) => { try { return JSON.parse(Hub.store.get(k, "") || "") ?? d; } catch { return d; } }, cleared = J("mn_hidefail", {}), later = J("mn_dismiss", {});
+    S.stuck = items.filter(i => (i.lifecycle === "blocked" || i.lifecycle === "failed") && !(String(i.id || "").startsWith("arr-") && cleared[i.id]) && !(later["d" + (i.id || i.name)] > Date.now())).length;
     S.needs = []; if (S.stuck) S.needs.push({ title: plural(S.stuck, "download") + " stuck", reason: "Open Downloads to fix", href: "/media/#downloads" });
     if (ap.ok) {
       for (const n of (ap.data.lastRun?.needsYou || []).slice(0, 4)) S.needs.push({ title: n.title || "Needs a look", reason: n.reason || "", href: "/media/#attention" });
