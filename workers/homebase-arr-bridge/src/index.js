@@ -77,9 +77,9 @@ async function autopilot(request, env, path) {
 const METRICS_KEY = "metrics-history", METRICS_POINTS = 288;
 async function sampleMetrics(env) {
   if (!env.AUTOPILOT) return;
-  const base = String(env.GLANCES_BASE_URL || "https://glances.danielvault.uk").replace(/\/+$/, "") + "/api/4/";
+  if (!env.VPC_GLANCES) return;
   const get = async path => {
-    const r = await fetch(base + path, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(8000), redirect: "manual" });
+    const r = await env.VPC_GLANCES.fetch(new Request("http://192.168.8.150:61208/api/4/" + path, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(8000) }));
     if (!r.ok) throw new Error("Glances " + path + " HTTP " + r.status);
     return r.json();
   };
@@ -96,6 +96,16 @@ async function sampleMetrics(env) {
     await env.AUTOPILOT.put(METRICS_KEY, JSON.stringify({ points }));
     console.log("metrics sampled: " + points.length + " points");
   } catch (error) { console.log("metrics sample failed: " + error.message); }
+}
+
+// Glances detail for the signed-in Home page (the Pages Function has already checked the sign-in): only these two readings.
+async function glances(request, env, path) {
+  if (!env.VPC_GLANCES) return json({ error: "Glances is not bound." }, 503);
+  if (request.method !== "GET" || !/^api\/4\/(network|containers)$/.test(path)) return json({ error: "Not available." }, 404);
+  try {
+    const r = await env.VPC_GLANCES.fetch(new Request("http://192.168.8.150:61208/" + path, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(8000) }));
+    return new Response(r.body, { status: r.status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+  } catch { return json({ error: "Glances is unavailable." }, 503); }
 }
 
 // Jarvis: the Pages Function has already checked the Homebase sign-in. Only this Worker holds JARVIS_TOKEN.
@@ -199,6 +209,9 @@ export default {
     }
     if (request.headers.get("x-homebase-service") === "mclogin") {
       return mcLogin(request, env);
+    }
+    if (request.headers.get("x-homebase-service") === "glances") {
+      return glances(request, env, new URL(request.url).pathname.replace(/^\/+/, ""));
     }
     if (request.headers.get("x-homebase-service") === "autopilot") {
       return autopilot(request, env, new URL(request.url).pathname.replace(/^\/+/, ""));

@@ -2,7 +2,6 @@
 // The readings are taken every 5 minutes by the bridge Worker (sampleMetrics) and kept in KV, so they exist even when nobody has Homebase open.
 import { json, loginConfigured, validSession } from "../../_utils/downloads-auth.js";
 
-const DEFAULT_GLANCES_URL = "https://glances.danielvault.uk";
 const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 
 export async function onRequest({ env, request }) {
@@ -12,9 +11,10 @@ export async function onRequest({ env, request }) {
   const what = new URL(request.url).searchParams.get("what");
   if (!["net", "cpu", "mem"].includes(what)) return json({ code: "invalid_request", error: "Ask for net, cpu or mem." }, 400);
 
-  const base = String(env.GLANCES_BASE_URL || DEFAULT_GLANCES_URL).trim().replace(/\/+$/, "");
+  // Glances' network and container readings are behind Cloudflare Access on the public address, so ask through the private bridge.
+  if (!env.ARR_BRIDGE) return json({ code: "binding_missing", error: "Private bridge is not bound." }, 503);
   const get = async path => {
-    const r = await fetch(base + "/api/4/" + path, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(7000), redirect: "manual" });
+    const r = await env.ARR_BRIDGE.fetch(new Request("https://homebase-arr-bridge/api/4/" + path, { headers: { "x-homebase-service": "glances" } }));
     if (!r.ok) throw new Error("Glances " + path + " returned HTTP " + r.status + ".");
     return r.json();
   };

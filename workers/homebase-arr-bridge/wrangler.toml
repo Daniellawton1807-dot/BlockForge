@@ -43,3 +43,9 @@ service_id = "01a1a6c0-cf6a-7713-b01f-9039650edbef"
 [[vpc_services]]
 binding = "VPC_PITWALL"
 service_id = "01a1c5d1-62d2-7802-8c2c-ee88b295d36f"
+
+# Glances on the server, port 61208 (Workers VPC service "homebase-glances"). Network and container detail are behind Cloudflare Access
+# on the public address, so the sampler and Homebase's /api/metrics/detail read them privately through here.
+[[vpc_services]]
+binding = "VPC_GLANCES"
+service_id = "01a26a32-fc56-7b72-ac8d-d4366d8adea8"
