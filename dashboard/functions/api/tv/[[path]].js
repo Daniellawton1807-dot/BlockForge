@@ -4,7 +4,7 @@ import { json, loginConfigured, mcSession, readJsonBody, validRequestOrigin, val
 // the protected TVBOT_TOKEN Pages secret; the browser only ever sees this same-origin route.
 const ARR_BRIDGE_BINDING = "ARR_BRIDGE";
 const ROUTES = {
-  GET: new Set(["api/status", "api/volume", "api/foryou", "api/locate", "api/minecraft", "api/minecraft/mods", "api/minecraft/mod", "api/minecraft/modzip", "api/sessions", "api/feedback", "api/librarycheck", "api/library", "api/discover", "api/watchdata", "img"]),
+  GET: new Set(["api/status", "api/volume", "api/foryou", "api/locate", "api/minecraft", "api/minecraft/mods", "api/minecraft/mod", "api/minecraft/modzip", "api/minecraft/history", "api/minecraft/players", "api/minecraft/backups", "api/sessions", "api/feedback", "api/librarycheck", "api/library", "api/discover", "api/watchdata", "img"]),
   POST: new Set(["api/key", "api/type", "api/seek", "api/sleep", "api/volume", "api/track", "api/playhere", "api/minecraft", "api/minecraft/upload", "api/feedback", "cmd"])
 };
 
@@ -32,7 +32,7 @@ async function uploadMod(request, env, who) {
 }
 
 const MINECRAFT_ONLY = {
-  GET: new Set(["api/minecraft", "api/minecraft/mods", "api/minecraft/mod", "api/minecraft/modzip"]),
+  GET: new Set(["api/minecraft", "api/minecraft/mods", "api/minecraft/mod", "api/minecraft/modzip", "api/minecraft/history", "api/minecraft/players", "api/minecraft/backups"]),
   POST: new Set(["api/minecraft", "api/minecraft/upload"])
 };
 
@@ -64,6 +64,8 @@ export async function onRequest({ request, env, params }) {
     if (!/^application\/json(?:;|$)/i.test(request.headers.get("content-type") || "")) return json({ code: "invalid_content_type", error: "Expected a JSON request." }, 415);
     try { body = JSON.stringify(await readJsonBody(request, 4096)); }
     catch { return json({ code: "invalid_request", error: "Could not read the remote action." }, 400); }
+    // a Minecraft-only friend may switch the server on, nothing else (no stop, restart, console, messages or kicks)
+    if (friend && route === "api/minecraft" && JSON.parse(body).action !== "start") return json({ code: "owner_only", error: "Only Daniel can do that." }, 403);
   }
 
   const query = new URL(request.url).search;
