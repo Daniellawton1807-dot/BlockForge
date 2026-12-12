@@ -58,6 +58,9 @@ async function autopilot(request, env, path) {
     await env.AUTOPILOT.put(AUTOPILOT_STATE_KEY, text);
     return json({ ok: true }, 200);
   }
+  if (path === "metrics" && request.method === "GET") {
+    return new Response(await env.AUTOPILOT.get(METRICS_KEY) || '{"points":[]}', { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+  }
   if (path === "verify" && request.method === "POST") {
     // Homebase asks whether a scheduled run's token is the one this Worker sent
     const given = new TextEncoder().encode(request.headers.get("x-autopilot-token") || "");
@@ -67,6 +70,32 @@ async function autopilot(request, env, path) {
     return json({ ok: same }, same ? 200 : 403);
   }
   return json({ error: "That autopilot operation is not supported." }, 400);
+}
+
+// Server readings every 5 minutes (from the same Glances Homebase reads), kept as one rolling day in KV so the Home rings can show history
+// even when nobody has the page open. 288 points of ~150 bytes; one KV write per sample.
+const METRICS_KEY = "metrics-history", METRICS_POINTS = 288;
+async function sampleMetrics(env) {
+  if (!env.AUTOPILOT) return;
+  const base = String(env.GLANCES_BASE_URL || "https://glances.danielvault.uk").replace(/\/+$/, "") + "/api/4/";
+  const get = async path => {
+    const r = await fetch(base + path, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(8000), redirect: "manual" });
+    if (!r.ok) throw new Error("Glances " + path + " HTTP " + r.status);
+    return r.json();
+  };
+  try {
+    const [cpu, mem, net, cont] = await Promise.all([get("cpu"), get("mem"), get("network"), get("containers")]);
+    const eth = (Array.isArray(net) ? net : []).filter(n => n.interface_name && n.interface_name !== "lo")
+      .sort((a, b) => (b.bytes_recv_rate_per_sec || 0) + (b.bytes_sent_rate_per_sec || 0) - (a.bytes_recv_rate_per_sec || 0) - (a.bytes_sent_rate_per_sec || 0))[0] || {};
+    const top = (Array.isArray(cont) ? cont : []).map(c => ({ n: String(c.name || "").slice(0, 60), c: Math.round(((c.cpu && c.cpu.total) ?? c.cpu_percent ?? 0) * 10) / 10, m: Math.round(Number(c.memory_usage || (c.memory && c.memory.usage) || 0)) }))
+      .sort((a, b) => b.c - a.c).slice(0, 3);
+    const point = { t: Date.now(), cpu: Math.round(Number(cpu.total) * 10) / 10, mem: Math.round(Number(mem.percent) * 10) / 10, down: Math.round(eth.bytes_recv_rate_per_sec || 0), up: Math.round(eth.bytes_sent_rate_per_sec || 0), top };
+    let points = [];
+    try { points = JSON.parse(await env.AUTOPILOT.get(METRICS_KEY) || "{}").points || []; } catch {}
+    points.push(point); if (points.length > METRICS_POINTS) points = points.slice(-METRICS_POINTS);
+    await env.AUTOPILOT.put(METRICS_KEY, JSON.stringify({ points }));
+    console.log("metrics sampled: " + points.length + " points");
+  } catch (error) { console.log("metrics sample failed: " + error.message); }
 }
 
 // Jarvis: the Pages Function has already checked the Homebase sign-in. Only this Worker holds JARVIS_TOKEN.
@@ -146,7 +175,7 @@ async function pitwallNotify(env) {
 
 export default {
   async scheduled(event, env, ctx) {
-    if (event.cron === "*/5 * * * *") { ctx.waitUntil(pitwallNotify(env)); return; }
+    if (event.cron === "*/5 * * * *") { ctx.waitUntil(Promise.all([pitwallNotify(env), sampleMetrics(env)])); return; }
     if (!env.AUTOPILOT_TOKEN) return;
     const base = String(env.HOMEBASE_URL || "https://dashboard.danielvault.uk").replace(/\/+$/, "");
     ctx.waitUntil(fetch(base + "/api/autopilot/run", {
