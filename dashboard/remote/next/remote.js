@@ -100,7 +100,7 @@
     }
   }
   function setTv(key) {
-    tv = key; store.set("jr_tv", key); lastThumb = null; closeMenu(); render(); drawTvs(); drawTarget(); refresh(key);
+    tv = key; store.set("jr_tv", key); lastThumb = null; closeMenu(); render(); drawTvs(); drawTarget(); refresh(key); $("rmVol").hidden = true; loadVolume();
   }
 
   // ---------- the now-playing hero ----------
@@ -261,6 +261,22 @@
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") || document.activeElement?.id === "rmSeek" || e.metaKey || e.ctrlKey || e.altKey || menuEl) return;
     const k = KEYMAP[e.key]; if (!k) return; e.preventDefault(); if (k === "playpause") { $("rmPlay").click(); return; } press(k);
   });
+
+  // ---------- volume slider (only a TV that can report and set an exact level; the others keep the buttons) ----------
+  let volTimer = null, volBusy = false;
+  async function loadVolume() {
+    const key = tv, r = await api("/api/tv/api/volume?tv=" + encodeURIComponent(key)); if (key !== tv || volBusy) return;
+    const box = $("rmVol"), v = r.ok ? r.data : null; box.hidden = !(v?.settable); if (!v?.settable) return;
+    if (v.level != null) { $("rmVolR").value = v.level; $("rmVolN").textContent = v.level; } else $("rmVolN").textContent = "–";
+  }
+  $("rmVolR").addEventListener("input", () => { volBusy = true; $("rmVolN").textContent = $("rmVolR").value; clearTimeout(volTimer); volTimer = setTimeout(sendVolume, 350); });
+  $("rmVolR").addEventListener("change", () => { clearTimeout(volTimer); sendVolume(); });
+  async function sendVolume() {
+    const level = Number($("rmVolR").value); haptic(6);
+    const r = await api("/api/tv/api/volume", { method: "POST", body: { tv, level } }); volBusy = false;
+    if (!r.ok) { say(errorText(r, "Couldn't set the volume."), "error"); loadVolume(); }
+  }
+  document.querySelectorAll("#rmRow4 [data-key^=vol], #rmRow4 [data-key=mute]").forEach(b => b.addEventListener("pointerup", () => setTimeout(loadVolume, 1800)));
 
   // ---------- start ----------
   buildPad(); drawTransport(); drawTarget(); drawShort(); setMode(store.get("jr_padmode", "buttons"));
