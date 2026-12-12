@@ -344,12 +344,14 @@
     const wrap = el("div", "mn-sw"), hr = el("div", "hint r"), hl = el("div", "hint l"), card = el("div", "card");
     hr.append(el("span", null, "Find another release")); hl.append(el("span", null, "Not now"));
     card.append(el("b", null, it.title), el("div", "why", it.why)); if (it.sub) card.append(el("div", "sub", it.sub));
-    const acts = el("div", "acts"); const f = el("button", "au-btn pri", "Find another"); f.type = "button"; f.onclick = async () => { f.disabled = true; if (await findAnother(it)) vanish(1); else f.disabled = false; };
+    const acts = el("div", "acts"); const f = el("button", "au-btn", "Find another"); f.type = "button"; f.onclick = async () => { f.disabled = true; if (await findAnother(it)) vanish(1); else f.disabled = false; };
     const rm = el("button", "au-btn", "Remove"); rm.type = "button"; rm.onclick = async () => { if (!confirm("Remove this download?")) return; if (it.kind === "ap" && it.n.serviceKey && it.n.queueId) { if (await fixQueue(it.n, "remove")) vanish(1); } else if (it.kind === "dl") { await dlAct(it.d, "remove"); } };
     const later = el("button", "au-btn", "Not now"); later.type = "button"; later.onclick = () => vanish(-1);
-    const fixImport = it.kind === "ap" && it.n.downloadId && it.n.serviceKey ? Object.assign(el("button", "au-btn", "Fix the import"), { type: "button", onclick: () => window.MN.tools?.openImport({ ...it.n, label: it.title }) }) : null;
-    const importNow = it.kind === "ap" && it.n.downloadId && it.n.serviceKey && it.n.queueId ? Object.assign(el("button", "au-btn", "Import now"), { type: "button", onclick: async function () { this.disabled = true; this.textContent = "Importing…"; if (await fixQueue(it.n, "import")) vanish(1); else { this.disabled = false; this.textContent = "Import now"; } } }) : null;
-    acts.append(f, ...(importNow ? [importNow] : []), ...(fixImport ? [fixImport] : []), rm, later); card.append(acts); wrap.append(hl, hr, card);
+    const qn = it.kind === "ap" ? it.n : it.d, canFix = qn && qn.downloadId && qn.serviceKey && qn.queueId;   // both kinds of card know which queue entry they are
+    const fixImport = canFix ? Object.assign(el("button", "au-btn", "Choose files"), { type: "button", onclick: () => window.MN.tools?.openImport({ ...qn, label: it.title }) }) : null;
+    const importNow = canFix ? Object.assign(el("button", "au-btn pri", "Import now"), { type: "button", onclick: async function () { this.disabled = true; this.textContent = "Importing…"; haptic(8); if (await fixQueue(qn, "import")) vanish(1); else { this.disabled = false; this.textContent = "Import now"; } } }) : null;
+    if (!importNow) f.classList.add("pri");
+    acts.append(...(importNow ? [importNow] : []), f, ...(fixImport ? [fixImport] : []), rm, later); card.append(acts); wrap.append(hl, hr, card);
     function vanish(dir) { card.style.transform = `translateX(${dir * 140}%)`; wrap.classList.add("gone"); haptic(8); if (dir < 0) { S.dismissed[it.key] = Date.now() + 24 * 3600e3; save(); sayAct("Hidden for a day.", "Undo", () => { delete S.dismissed[it.key]; save(); render(); }); } setTimeout(() => { wrap.remove(); badges(); if (!needs().length) render(); }, 360); }
     let x0 = null, dx = 0;
     card.addEventListener("pointerdown", e => { if (e.target.closest("button,a")) return; x0 = e.clientX; dx = 0; card.classList.add("drag"); card.setPointerCapture(e.pointerId); });
