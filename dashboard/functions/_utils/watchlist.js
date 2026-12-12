@@ -4,7 +4,7 @@ import { arrCall } from "./arr.js";
 import { bridgePush } from "../api/push.js";
 
 export const MAX_WATCH = 40, MAX_CHECK = 12;
-export const HUB = "/media/next/";   // where the Media hub lives; the notification opens a title page there
+export const HUB = "/media/";   // where the Media hub lives; the notification opens a title page there
 const code = (s, e) => "S" + String(s).padStart(2, "0") + "E" + String(e).padStart(2, "0");
 
 export const cleanWatch = body => {
