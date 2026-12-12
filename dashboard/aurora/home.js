@@ -416,7 +416,7 @@
   }
 
   // ---------- jump to anything ----------
-  const PAGES = [["Home", "/aurora/", "page"], ["Media hub", "/media/", "play"], ["Downloads", "/media/#downloads", "down"], ["Coming up", "/media/#upcoming", "cal"], ["Needs attention", "/media/#attention", "spark"],
+  const PAGES = [["Home", "/", "page"], ["Classic home", "/classic/", "page"], ["Media hub", "/media/", "play"], ["Downloads", "/media/#downloads", "down"], ["Coming up", "/media/#upcoming", "cal"], ["Needs attention", "/media/#attention", "spark"],
     ["Autopilot", "/media/#autopilot", "spark"], ["TV remote", "/remote/", "remote"], ["Minecraft", "/minecraft/", "cube"], ["Weekly report", "/report/", "chart"], ["Jarvis", "/jarvis/", "spark"], ["Screen Player", "/screen/", "tv"], ["Pitwall (F1)", "/pitwall/", "flag"]];
   let pal = null;
   function openPalette() {
