@@ -483,13 +483,14 @@
   // ---------- tabs and drawing ----------
   const VIEWS = ["discover", "library", "upcoming", "downloads", "needs", "autopilot"];
   function render() {
-    closeMenu(); const v = $("mnView"); v.replaceChildren();
+    closeMenu(); const v = $("mnView"), keepY = scrollY; v.style.minHeight = v.offsetHeight + "px"; v.replaceChildren();   // hold the height so a refresh doesn't throw the scroll position to the top
     document.querySelectorAll("#mnTabs button").forEach(b => { const on = b.dataset.v === S.view; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
     if (S.err) v.append(note("Sonarr and Radarr aren't answering", S.err));
     layout(); lastN = S.cols;
     document.getElementById("mnSel")?.classList.remove("show");
     ({ discover: drawDiscover, library: drawLibrary, upcoming: drawUpcoming, downloads: drawDownloads, needs: drawNeeds, autopilot: v2 => window.MN.tools ? window.MN.tools.drawAutopilot(v2) : v2.append(note("Loading…", "")) })[S.view](v);
     badges();
+    if (scrollY !== keepY) scrollTo({ top: keepY }); requestAnimationFrame(() => { v.style.minHeight = ""; });
   }
   async function setView(k) {
     if (!VIEWS.includes(k)) k = "discover"; S.view = k; store.set("mn_view", k); try { history.replaceState(history.state, "", "#" + k); } catch {} render(); scrollTo({ top: 0 });
