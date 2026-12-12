@@ -4,6 +4,7 @@
 // over the private ARR_BRIDGE binding. It never deletes library files: it only removes queue items.
 import { arrCall, arrServiceStatus, arrServices } from "./arr.js";
 import { notify } from "./notify.js";
+import { checkWatchlist } from "./watchlist.js";
 import { MAX_PER_RUN as DAILY_MAX, RETRY_AFTER as DAILY_RETRY, grabBody, pickReleases, wantedEpisodes } from "./dailydates.js";
 
 const BRIDGE = "ARR_BRIDGE";
@@ -18,10 +19,11 @@ export const RULES = {
   retryFailed: { title: "Retry failed downloads with another release", detail: "When a download fails (a broken Usenet file, an archive that won't unpack, a dead torrent) Autopilot works out why, blocklists that release and tries a different one, up to 3 releases in all. If those fail too, or no other release exists, it stops and tries again later as more releases appear. A failed upgrade attempt on something you already have is just ignored." },
   autoImport: { title: "Import stuck downloads by itself", detail: "When Sonarr/Radarr can't tell which episode or film a finished download is, Autopilot does the Manual Import for you: it matches files to the episode in the queue (or by the S01E02 in the file name) and imports them. Locked or unreachable files are retried. Only what it can't match safely is listed under Needs you." },
   research: { title: "Search again for missing episodes", detail: "Monitored episodes and films that aired but never downloaded are searched again after 1 hour, 6 hours and a day, then less often (3 days, then weekly)." },
+  watchlist: { title: "Tell me when something I'm waiting for is ready", detail: "Titles you've put a bell on in the Media hub are checked every run. The moment one can be watched you get a notification that opens it." },
   dailyDates: { title: "Read daily shows named by date", detail: "Some uploaders name a daily show by its date with a suffix (\"EastEnders 26th Nov 2026\"), which Sonarr can't read and rejects. For monitored daily shows, Autopilot looks for episodes that aired in the last two weeks and are missing, reads the date from those release names, and tells Sonarr which episode each one is." },
   upgrade: { title: "Upgrade the library overnight", detail: "Each night (3–5 am) up to 10 episodes and 2 films below your quality target are searched for a better copy, a few at a time so downloads never pile up. Anything tried waits three weeks before its next turn." }
 };
-export const DEFAULT_SETTINGS = { rules: { stalled: true, importBlocked: true, autoImport: true, retryFailed: true, research: true, dailyDates: true, upgrade: true }, stallMinutes: 30 };
+export const DEFAULT_SETTINGS = { rules: { stalled: true, importBlocked: true, autoImport: true, retryFailed: true, research: true, dailyDates: true, watchlist: true, upgrade: true }, stallMinutes: 30 };
 const UPGRADE_EPISODES = 10, UPGRADE_FILMS = 2, UPGRADE_RETRY = 21 * 24 * HOUR, UPGRADE_HOURS = [3, 4, 5], UPGRADE_BUSY_QUEUE = 5;
 export const STALL_CHOICES = [15, 30, 60, 120, 240];
 
@@ -50,6 +52,7 @@ export async function loadState(env) {
     redownloadOff: state.redownloadOff && typeof state.redownloadOff === "object" ? state.redownloadOff : {},
     importTried: state.importTried && typeof state.importTried === "object" ? state.importTried : {},
     dailyTried: state.dailyTried && typeof state.dailyTried === "object" ? state.dailyTried : {},
+    watch: Array.isArray(state.watch) ? state.watch : [],
     push: state.push && typeof state.push === "object" ? state.push : {},
     lastRun: state.lastRun || null
   };
@@ -475,6 +478,9 @@ export async function runAutopilot(env, trigger) {
     for (const key of Object.keys(state.dailyTried)) if ((state.dailyTried[key].next || 0) < now - 30 * 24 * HOUR) delete state.dailyTried[key];
   }
 
+  // 3c. things Daniel asked to be told about
+  if (rules.watchlist) await checkWatchlist(env, state, services, log, notes);
+
   // 4. overnight upgrades: a few titles below the quality target each night, worked through over the weeks
   const london = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date(now));
   const part = type => london.find(x => x.type === type)?.value || "";
@@ -536,5 +542,5 @@ export async function runAutopilot(env, trigger) {
 }
 
 export function publicState(state) {
-  return { rules: RULES, settings: state.settings, log: state.log.slice(0, 60), lastRun: state.lastRun };
+  return { rules: RULES, settings: state.settings, log: state.log.slice(0, 60), lastRun: state.lastRun, watch: (state.watch || []).map(w => ({ key: w.key, serviceKey: w.serviceKey, id: w.id, title: w.title })) };
 }

@@ -265,5 +265,21 @@
     v.append(btn("Refresh all checks", "", async () => { await Promise.all([M.loadDownloads(), M.loadAutopilot(), M.loadBasics(), loadChecks(true)]); M.render(); }, "again"));
   }
 
-  M.tools = { details, openImport, markPick, openMarks, drawAutopilot, needsExtras, loadStorage, loadChecks, selBar };
+  // ---------- the bell: tell me when it's ready ----------
+  async function watch(w, on) {
+    const r = await api("/api/autopilot", { method: "POST", body: { action: "watch", op: on ? "add" : "remove", serviceKey: w.serviceKey, id: w.id, title: w.title, mediaType: w.mediaType } });
+    if (!r.ok) { say(r.data?.error || "Couldn't save that.", "error"); return false; }
+    S.autopilot = r.data; haptic(10);
+    say(on ? (r.data.settings?.rules?.watchlist === false ? "Saved, but that Autopilot rule is switched off." : `I'll send you a notification when ${w.title} is ready.`) : "Okay, no notification for that one."); return true;
+  }
+  function sheetActions(l, acts) {
+    const key = l.serviceKey + ":" + l.id;
+    if (!M.canPlay(l)) {   // nothing to watch yet: offer the bell
+      const on = () => (S.autopilot?.watch || []).some(w => w.key === key), b = btn("", "", null, "bell");
+      const paint = () => { b.lastChild.textContent = on() ? "You'll be told when it's ready" : "Tell me when it's ready"; b.classList.toggle("pri", on()); };
+      b.onclick = async () => { b.disabled = true; if (await watch({ serviceKey: l.serviceKey, id: l.id, title: l.title, mediaType: l.mediaType }, !on())) paint(); b.disabled = false; }; paint(); acts.append(b);
+    }
+  }
+
+  M.tools = { sheetActions, watch, details, openImport, markPick, openMarks, drawAutopilot, needsExtras, loadStorage, loadChecks, selBar };
 })();

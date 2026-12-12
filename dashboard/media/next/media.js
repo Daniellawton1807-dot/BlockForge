@@ -9,7 +9,7 @@
   const ICON = {
     play: "M8 5v14l11-7z", pause: "M7 5h3.5v14H7zM13.5 5H17v14h-3.5z", close: "M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z",
     top: "M5 4h14v2H5zM5 15h4v5h6v-5h4l-7-8-7 8z", trash: "M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z", again: "M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z",
-    tv: "M3 5h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7l1 2h2v1H8v-1h2l1-2H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", check: "M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z", plus: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z", download: "M5 20h14v-2H5zM19 9h-4V3H9v6H5l7 7z", list: "M3 13h2v-2H3zm0 4h2v-2H3zm0-8h2V7H3zm4 4h14v-2H7zm0 4h14v-2H7zM7 7v2h14V7z", info: "M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 0 20 10 10 0 0 0 0-20z", chevL: "M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z", search: "M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 14 15.5l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"
+    tv: "M3 5h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7l1 2h2v1H8v-1h2l1-2H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", check: "M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z", plus: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z", download: "M5 20h14v-2H5zM19 9h-4V3H9v6H5l7 7z", list: "M3 13h2v-2H3zm0 4h2v-2H3zm0-8h2V7H3zm4 4h14v-2H7zm0 4h14v-2H7zM7 7v2h14V7z", info: "M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 0 20 10 10 0 0 0 0-20z", bell: "M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5c0-3.1-1.6-5.6-4.5-6.3V4a1.5 1.5 0 0 0-3 0v.7C7.6 5.4 6 7.9 6 11v5l-2 2v1h16v-1l-2-2z", chevL: "M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z", search: "M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 14 15.5l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"
   };
   const svg = n => { const s = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "i"); p.setAttribute("d", ICON[n] || ""); s.append(p); return s; };
   const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -438,7 +438,9 @@
         const r = await api("/api/media/add", { method: "POST", body: { serviceKey: pick.serviceKey, mediaType: item.mediaType, tmdbId: item.tmdbId || 0, tvdbId: item.tvdbId || 0, rootFolderPath: pick.rootFolderPath, qualityProfileId: pick.qualityProfileId, monitored: true, searchOnAdd: pick.monitorType !== "none", monitorType: pick.monitorType, seasonFolder: true } });
         const already = r.status === 409 && r.data.code === "already_in_library";
         if (!r.ok && !already) { say(r.data?.error || "That request didn't go through.", "error"); go.disabled = false; go.textContent = "Try again"; return; }
-        haptic(12); say(already ? "That's already in your library." : "Requested. It'll show up in Downloads.");
+        haptic(12); const newId = r.data?.item?.id || r.data?.itemId;
+        if (already || !newId) say(already ? "That's already in your library." : "Requested. It'll show up in Downloads.");
+        else sayAct("Requested. It'll show up in Downloads.", "Tell me when it's ready", () => window.MN.tools?.watch({ serviceKey: pick.serviceKey, id: newId, title: item.title, mediaType: item.mediaType }, true));
         S.forYou = S.forYou.filter(f => Number(f.tmdb) !== Number(item.tmdbId)); await loadBasics(); closeSheet(); render();
       };
       const acts = el("div", "mn-acts"); acts.append(go);

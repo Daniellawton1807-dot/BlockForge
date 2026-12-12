@@ -1,5 +1,6 @@
 import { json, loginConfigured, readJsonBody, validRequestOrigin, validSession } from "../_utils/downloads-auth.js";
 import { RULES, fixQueueItem, loadState, publicState, runAutopilot, saveState, STALL_CHOICES } from "../_utils/autopilot.js";
+import { cleanWatch, MAX_WATCH } from "../_utils/watchlist.js";
 
 // GET: Autopilot's switches, last check and log. POST {action: "run"} checks now;
 // POST {action: "settings", rules: {stalled, importBlocked, research}} turns rules on or off.
@@ -23,6 +24,14 @@ export async function onRequest({ request, env }) {
       const state = await loadState(env);
       if (body.rules && typeof body.rules === "object") for (const key of Object.keys(RULES)) if (typeof body.rules[key] === "boolean") state.settings.rules[key] = body.rules[key];
       if (STALL_CHOICES.includes(Number(body.stallMinutes))) { state.settings.stallMinutes = Number(body.stallMinutes); state.settings.stallChosen = true; }
+      await saveState(env, state);
+      return json(publicState(state));
+    }
+    if (body?.action === "watch") {   // the Media hub's bell: tell me when this is ready
+      const state = await loadState(env), w = cleanWatch(body);
+      if (!w || !["add", "remove"].includes(body.op)) return json({ code: "invalid_request", error: "Could not read that title." }, 400);
+      state.watch = (state.watch || []).filter(x => x.key !== w.key);
+      if (body.op === "add") { if (state.watch.length >= MAX_WATCH) return json({ code: "too_many", error: "That's the most titles it can watch at once." }, 409); state.watch.push(w); }
       await saveState(env, state);
       return json(publicState(state));
     }
