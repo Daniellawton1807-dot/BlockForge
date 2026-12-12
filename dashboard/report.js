@@ -36,7 +36,7 @@
     const seen = $("rpWatched"); seen.replaceChildren();
     if (!d.watched) seen.append(el("p", "rp-empty", "Couldn't read watch history."));
     else if (!d.watched.top.length) seen.append(el("p", "rp-empty", "Nobody watched anything this week."));
-    for (const w of d.watched?.top || []) seen.append(row(w.name, w.viewers.join(", ")));
+    for (const w of d.watched?.top || []) seen.append(row(w.name, w.viewers.map(v => v.user || v).join(", ")));
 
     const log = $("rpFixes"); log.replaceChildren();
     if (!d.autopilot.recent.length) log.append(el("p", "rp-empty", "Autopilot had nothing to fix."));
