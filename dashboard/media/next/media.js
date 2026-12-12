@@ -138,7 +138,11 @@
     S.forYou = fy.ok && Array.isArray(fy.data) ? fy.data : []; S.recent = rc.ok ? rc.data.items || [] : [];
     S.cont = [...(a.ok && Array.isArray(a.data) ? a.data : []), ...(b.ok && Array.isArray(b.data) ? b.data : [])]; S.trending = t.ok && Array.isArray(t.data) ? t.data : [];
   }
-  const items = () => (S.downloads?.items || []);
+  // failed entries from Sonarr/Radarr's history aren't downloader jobs, so there's nothing to delete: the bin just hides them
+  const hiddenEv = JSONS("mn_hidefail", {});
+  const isEvent = i => String(i?.id || "").startsWith("arr-");
+  function clearEvent(i, then) { hiddenEv[i.id] = Date.now(); store.set("mn_hidefail", JSON.stringify(hiddenEv)); sayAct("Cleared from the list.", "Undo", () => { delete hiddenEv[i.id]; store.set("mn_hidefail", JSON.stringify(hiddenEv)); render(); }); if (then) then(); }
+  const items = () => (S.downloads?.items || []).filter(i => !(isEvent(i) && hiddenEv[i.id]));
   const blocked = () => items().filter(i => i.lifecycle === "failed" || i.lifecycle === "blocked");
   const needs = () => {
     const out = [], seen = new Set();
@@ -328,7 +332,7 @@
       }
       const inArr = i.serviceKey && i.queueId && !i.torrentHash && !i.nzoId;   // only Sonarr/Radarr know this one (the downloader no longer has a job for it)
       if (isBad) acts.append(ib("again", "Find another release", async () => { if (inArr) { if (await fixQueue(i, "research")) render(); } else dlAct(i, "replace"); }));
-      acts.append(ib("trash", "Remove from the queue", async () => { if (!confirm("Remove this from the queue?")) return; if (inArr) { row.style.opacity = ".4"; if (await fixQueue(i, "remove")) render(); else row.style.opacity = ""; } else { await dlAct(i, "remove"); render(); } }));
+      acts.append(ib("trash", "Remove from the queue", async () => { if (isEvent(i)) { clearEvent(i, render); return; } if (!confirm("Remove this from the queue?")) return; if (inArr) { row.style.opacity = ".4"; if (await fixQueue(i, "remove")) render(); else row.style.opacity = ""; } else { await dlAct(i, "remove"); render(); } }));
       row.append(info, acts);
       const flow = el("div", "mn-flow" + (paused ? " pause" : i.lifecycle === "importing" ? " done" : "")), bar = el("i"); bar.style.width = (isBad ? 100 : Math.max(2, pct)) + "%"; if (isBad) bar.style.background = "var(--bad)", bar.style.animation = "none"; flow.append(bar); row.append(flow);
       const l = el("div", "mn-lib"); l.append(el("span", null, isBad ? "stuck" : "downloading"), el("b", null, isBad ? "needs you" : "→ your library")); row.append(l); river.append(row);
@@ -340,7 +344,7 @@
   // ---------- Needs you: swipe inbox ----------
   function save() { store.set("mn_dismiss", JSON.stringify(S.dismissed)); }
   async function fixQueue(n, fix) { const r = await api("/api/autopilot", { method: "POST", body: { action: "fix", fix, serviceKey: n.serviceKey, queueId: n.queueId } }); say(r.ok ? (r.data.message || "Done.") : (r.data?.error || "That didn't work."), r.ok ? "" : "error"); if (r.ok && S.autopilot?.lastRun?.needsYou) S.autopilot.lastRun.needsYou = S.autopilot.lastRun.needsYou.filter(x => !(x.serviceKey === n.serviceKey && x.queueId === n.queueId)); await loadDownloads(); return r.ok; }
-  const findAnother = async it => { const q = it.kind === "ap" ? it.n : it.d; if (q && q.serviceKey && q.queueId && (it.kind === "ap" || !(q.torrentHash || q.nzoId))) return fixQueue(q, "research"); if (it.kind === "ap") { say("Open the full tools to fix this one."); return false; } await dlAct(it.d, "replace"); return true; };
+  const findAnother = async it => { const q = it.kind === "ap" ? it.n : it.d; if (it.kind === "dl" && isEvent(it.d)) { clearEvent(it.d, () => vanish(1)); return; } if (q && q.serviceKey && q.queueId && (it.kind === "ap" || !(q.torrentHash || q.nzoId))) return fixQueue(q, "research"); if (it.kind === "ap") { say("Open the full tools to fix this one."); return false; } await dlAct(it.d, "replace"); return true; };
   function inboxCard(it) {
     const wrap = el("div", "mn-sw"), hr = el("div", "hint r"), hl = el("div", "hint l"), card = el("div", "card");
     hr.append(el("span", null, "Find another release")); hl.append(el("span", null, "Not now"));
