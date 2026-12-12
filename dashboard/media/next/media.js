@@ -9,7 +9,7 @@
   const ICON = {
     play: "M8 5v14l11-7z", pause: "M7 5h3.5v14H7zM13.5 5H17v14h-3.5z", close: "M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z",
     top: "M5 4h14v2H5zM5 15h4v5h6v-5h4l-7-8-7 8z", trash: "M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z", again: "M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z",
-    tv: "M3 5h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7l1 2h2v1H8v-1h2l1-2H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", check: "M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z", plus: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"
+    tv: "M3 5h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7l1 2h2v1H8v-1h2l1-2H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", check: "M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z", plus: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z", download: "M5 20h14v-2H5zM19 9h-4V3H9v6H5l7 7z", list: "M3 13h2v-2H3zm0 4h2v-2H3zm0-8h2V7H3zm4 4h14v-2H7zm0 4h14v-2H7zM7 7v2h14V7z", info: "M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 0 20 10 10 0 0 0 0-20z", chevL: "M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z", search: "M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 14 15.5l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"
   };
   const svg = n => { const s = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "i"); p.setAttribute("d", ICON[n] || ""); s.append(p); return s; };
   const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -76,6 +76,13 @@
   const section = (title, aside, ...kids) => { const s = el("section", "mn-sec"), h = el("h2", null, title); if (aside) h.append(el("small", null, aside)); s.append(h, ...kids); return s; };
   const note = (t, d) => { const n = el("div", "mn-note"); n.append(el("b", null, t), document.createTextNode(d)); return n; };
   const skelRow = n => { const r = el("div", "mn-rail"); for (let i = 0; i < n; i++) { const s = el("div", "mn-skel"); s.style.flex = "0 0 clamp(138px, 13vw, 200px)"; r.append(s); } return r; };
+
+  // ---------- layout: one poster size everywhere, so every row fills the page ----------
+  function layout() {
+    const w = ($("mnView") && $("mnView").clientWidth) || innerWidth, phone = w < 640, n = phone ? 3 : Math.max(3, Math.min(10, Math.floor((w + 16) / (172 + 16))));
+    S.cols = n; S.phone = phone; const st = document.querySelector(".mn-wrap").style; st.setProperty("--mn-n", n); st.setProperty("--mn-rn", phone ? 2.6 : n); return n;
+  }
+  let lastN = 0, rz = 0; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { const o = lastN; layout(); if (o && S.cols !== o && !sheet && !find) render(); lastN = S.cols; }, 180); });
 
   // ---------- loading ----------
   async function loadBasics() {
@@ -149,16 +156,34 @@
     const landed = [], seenL = new Set(); for (const r of S.recent) { const k = r.serviceKey + r.title; if (!seenL.has(k)) { seenL.add(k); landed.push(r); } }
     if (landed.length) v.append(section("Just landed", plural(landed.length, "title"), rail(landed.slice(0, 24).map(r => { const mine = S.library.find(l => l.serviceKey === r.serviceKey && l.title === r.title);
       return poster({ img: r.posterUrl || mine?.posterUrl, title: r.title, sub: r.episodeLabel || "", badge: "New", badgeCls: "new", open: w => mine ? openTitle(mine, w) : say("Open it from the Library."), play: mine && canPlay(mine) ? k => playOn(playRef(mine), k) : null }); }))));
-    // picks, one row per "because you watched" with enough in it, then the rest
-    const groups = new Map(); for (const p of pk) { const k = p.because[0] || ""; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
-    let rows = 0; const rest = [];
-    for (const [seed, list] of groups) { if (!seed || list.length < 4 || rows >= 4) { rest.push(...list); continue; } rows++; v.append(section("Because you watched " + seed, plural(list.length, "pick"), rail(list.slice(0, 10).map(p => pickPoster(p))))); rest.push(...list.slice(10)); }
-    if (rest.length) v.append(section("Picked for you", plural(rest.length, "pick"), rail(rest.slice(0, 30).map(p => pickPoster(p)))));
+    // picks: a row per "because you watched", every row exactly as many posters as fit across the page (topped up from the rest), then everything else as a wall
+    if (pk.length) {
+      const bar = el("div", "mn-bar"); bar.append(el("span", null, "Open a pick to hide it or mark it watched."), el("span", "sp"));
+      const marks = el("button", "au-btn", "Hidden & watched"); marks.type = "button"; marks.onclick = () => window.MN.tools?.openMarks();
+      const shuffle = el("button", "au-btn", "Refresh picks"); shuffle.type = "button"; shuffle.onclick = async () => { shuffle.disabled = true; shuffle.textContent = "Finding new picks…"; const r = await api("/api/tv/api/foryou?shuffle=1"); if (r.ok && Array.isArray(r.data)) { S.forYou = r.data; render(); scrollTo({ top: 0, behavior: "smooth" }); } else { say("Couldn't refresh your picks.", "error"); shuffle.disabled = false; shuffle.textContent = "Refresh picks"; } };
+      bar.append(marks, shuffle); v.append(bar);
+    }
+    const n = S.phone ? 10 : S.cols, groups = new Map(), used = new Set(), key = p => p.mediaType + p.tmdbId;
+    for (const p of pk) { const k = p.because[0] || ""; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
+    const seeds = [...groups].filter(([k, l]) => k && l.length >= 3).sort((x, y) => y[1].length - x[1].length);
+    for (const [seed, list] of seeds) {
+      if (used.size >= 5 * n) break;
+      const row = list.filter(p => !used.has(key(p))).slice(0, n); if (row.length < 3) continue;
+      for (const p of pk) { if (row.length >= n) break; if (!used.has(key(p)) && !row.includes(p)) row.push(p); }   // top up so every row has the same number
+      row.forEach(p => used.add(key(p)));
+      v.append(section("Because you watched " + seed, plural(row.length, "pick"), rail(row.map(p => pickPoster(p, seed)))));
+    }
+    const rest = pk.filter(p => !used.has(key(p)));
+    if (rest.length) {
+      const wall = el("div", "mn-wall"), PAGE = n * 3; let k = 0; const sec = section("More picks for you", plural(rest.length, "pick"), wall);
+      const more = () => { rest.slice(k, k + PAGE).forEach(p => wall.append(pickPoster(p))); k += PAGE; if (k >= rest.length) mb.remove(); };
+      const mb = el("div", "mn-more"), btn = el("button", "au-btn", "Show more picks"); btn.type = "button"; btn.onclick = more; mb.append(btn); sec.append(mb); more(); v.append(sec);
+    }
     const have = new Set(pk.map(p => p.mediaType + p.tmdbId)), hot = S.trending.map(t => ({ mediaType: t.type, tmdbId: Number(t.tmdb), title: t.title, year: Number(t.year) || null, overview: t.overview, posterUrl: tmdb(t.poster), backdropUrl: "", rating: Number(t.rating) || 0, because: [], genres: [] })).filter(p => p.posterUrl && !have.has(p.mediaType + p.tmdbId) && !inLibrary(p)).slice(0, 16);
-    if (hot.length) v.append(section("Trending now", "what everyone's watching", rail(hot.map(p => pickPoster(p)))));
+    if (hot.length) v.append(section("Trending now", "what everyone's watching", rail(hot.slice(0, S.phone ? 16 : S.cols).map(p => pickPoster(p)))));
     if (!cont.length && !fresh.length && !landed.length && !pk.length && !hot.length) v.append(note("Nothing here yet", "Watch a few things and check back, or search for something to request."));
   }
-  const pickPoster = p => poster({ img: p.posterUrl, title: p.title, sub: [p.year, p.mediaType === "tv" ? "Series" : "Film"].filter(Boolean).join(" · "), badge: p.rating ? "★ " + p.rating.toFixed(1) : null, open: w => openTitle(p, w) });
+  const pickPoster = (p, seed) => poster({ img: p.posterUrl, title: p.title, sub: seed && p.because[0] && p.because[0] !== seed ? "Like " + p.because[0] : [p.year, p.mediaType === "tv" ? "Series" : "Film"].filter(Boolean).join(" · "), badge: p.rating ? "★ " + p.rating.toFixed(1) : null, open: w => openTitle(p, w) });
 
   // ---------- Library: the poster wall ----------
   const FILTERS = [["all", "All"], ["movie", "Films"], ["tv", "Shows"], ["mum", "Mum's"], ["kids", "Kids"], ["missing", "Missing episodes"], ["empty", "Not downloaded"], ["week", "New this week"]];
@@ -172,7 +197,7 @@
     const list = S.library.filter(l => matches(l, S.lib.f)).sort((a, b) => S.lib.sort === "az" ? a.title.localeCompare(b.title) : S.lib.sort === "year" ? (b.year || 0) - (a.year || 0) : S.lib.sort === "size" ? (b.sizeOnDisk || 0) - (a.sizeOnDisk || 0) : Date.parse(b.added || 0) - Date.parse(a.added || 0));
     v.append(el("p", "mn-empty", plural(list.length, "title") + (S.lib.f === "all" ? "" : " in this view")));
     if (!list.length) { v.append(note("Nothing here", S.library.length ? "Try another filter." : "Your library is empty or Sonarr and Radarr aren't answering.")); return; }
-    const wall = el("div", "mn-wall"), PAGE = 60; let shown = 0; v.append(wall);
+    const wall = el("div", "mn-wall"), PAGE = S.cols * 8; let shown = 0; v.append(wall);
     const more = () => { list.slice(shown, shown + PAGE).forEach(l => wall.append(libPoster(l))); shown += PAGE; if (shown >= list.length) sentinel.remove(); };
     const sentinel = el("div", "mn-more"), btn = el("button", "au-btn", "Show more"); btn.type = "button"; btn.onclick = more; sentinel.append(btn);
     v.append(sentinel); more();
@@ -240,7 +265,7 @@
     const acts = el("div", "acts"); const f = el("button", "au-btn pri", "Find another"); f.type = "button"; f.onclick = async () => { f.disabled = true; if (await findAnother(it)) vanish(1); else f.disabled = false; };
     const rm = el("button", "au-btn", "Remove"); rm.type = "button"; rm.onclick = async () => { if (!confirm("Remove this download?")) return; if (it.kind === "ap" && it.n.serviceKey && it.n.queueId) { if (await fixQueue(it.n, "remove")) vanish(1); } else if (it.kind === "dl") { await dlAct(it.d, "remove"); } };
     const later = el("button", "au-btn", "Not now"); later.type = "button"; later.onclick = () => vanish(-1);
-    const fixImport = it.kind === "ap" && it.n.downloadId ? Object.assign(el("a", "au-btn", "Fix the import"), { href: "/media/#attention" }) : null;
+    const fixImport = it.kind === "ap" && it.n.downloadId && it.n.serviceKey ? Object.assign(el("button", "au-btn", "Fix the import"), { type: "button", onclick: () => window.MN.tools?.openImport({ ...it.n, label: it.title }) }) : null;
     acts.append(f, ...(fixImport ? [fixImport] : []), rm, later); card.append(acts); wrap.append(hl, hr, card);
     function vanish(dir) { card.style.transform = `translateX(${dir * 140}%)`; wrap.classList.add("gone"); haptic(8); if (dir < 0) { S.dismissed[it.key] = Date.now() + 24 * 3600e3; save(); } setTimeout(() => { wrap.remove(); badges(); if (!needs().length) render(); }, 360); }
     let x0 = null, dx = 0;
@@ -255,12 +280,13 @@
     const ap = S.autopilot, run = ap?.lastRun, strip = el("div", "mn-ap"), s = el("div", "s");
     s.append(el("b", null, run ? `Autopilot checked ${clock(run.at)}` : "Autopilot"), el("small", null, run ? `fixed ${run.fixed || 0}, watching ${run.checked || 0} downloads${run.waiting ? `, ${run.waiting} episodes waiting` : ""}` : "No run yet."));
     const chk = el("button", "au-btn", "Check now"); chk.type = "button"; chk.onclick = () => { chk.disabled = true; chk.textContent = "Checking…"; runAutopilot(); };
-    const more = Object.assign(el("a", "au-btn", "More tools"), { href: "/media/#autopilot" }); strip.append(s, chk, more); v.append(strip);
+    const more = el("button", "au-btn", "Autopilot settings"); more.type = "button"; more.onclick = () => setView("autopilot"); strip.append(s, chk, more); v.append(strip);
     const list = needs(), inbox = el("div", "mn-inbox");
     if (!list.length) { const c = el("div", "mn-clear"); c.append(el("b", null, "Nothing needs you"), el("span", null, "Autopilot is keeping up. Swipe cards right to find another release, left for not now.")); inbox.append(c); }
     else for (const it of list) inbox.append(inboxCard(it));
     v.append(section("Needs you", list.length ? plural(list.length, "item") : "", inbox));
     const log = (ap?.log || []).slice(0, 8);
+    window.MN.tools?.needsExtras(v);
     if (log.length) { const tl = el("div", "mn-time"); for (const e of log) { const d = el("div", "e"); d.append(el("b", null, e.title || "Fixed something"), el("small", null, e.detail || ""), el("time", null, new Date(e.at).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }))); tl.append(d); } v.append(section("What Autopilot did", "", tl)); }
   }
 
@@ -311,11 +337,11 @@
       play.onclick = () => tvMenu(play, "Play on", k => playOn(playRef(l), k)); acts.append(play);
       const mon = el("button", "au-btn", l.monitored ? "Stop monitoring" : "Monitor"); mon.type = "button"; mon.onclick = async () => { const r = await api("/api/media/manage", { method: "POST", body: { serviceKey: l.serviceKey, id: l.id, action: "monitor", value: !l.monitored } }); if (r.ok) { l.monitored = !l.monitored; mon.textContent = l.monitored ? "Stop monitoring" : "Monitor"; say(l.monitored ? "Now monitored: new episodes download by themselves." : "No longer monitored."); } else say(r.data?.error || "That didn't work.", "error"); };
       const sr = el("button", "au-btn", tv ? "Search for missing" : "Search"); sr.type = "button"; sr.onclick = async () => { const r = await api("/api/media/manage", { method: "POST", body: { serviceKey: l.serviceKey, id: l.id, action: "search" } }); say(r.ok ? "Searching now." : (r.data?.error || "That didn't work."), r.ok ? "" : "error"); };
-      const tools = Object.assign(el("a", "au-btn", "More tools"), { href: "/media/#library" }); acts.append(mon, sr, tools); body.append(acts);
+      acts.append(mon, sr); body.append(acts);
       api(`/api/media/details?serviceKey=${encodeURIComponent(l.serviceKey)}&id=${l.id}`).then(r => {
         if (!r.ok || !sheet) { if (ov.isConnected && !l.overview) ov.textContent = "No description yet."; return; }
         const d = r.data.item, q = svc(d.serviceKey)?.qualityProfiles?.find(x => x.id === d.qualityProfileId)?.name;
-        ov.textContent = d.overview || l.overview || "No description yet."; [d.network && pill(d.network), q && pill(q), d.sizeOnDisk ? pill(size(d.sizeOnDisk)) : null, tv && d.status ? pill(d.status === "ended" ? "Ended" : "Continuing") : null].filter(Boolean).forEach(p => pl.append(p));
+        ov.textContent = d.overview || l.overview || "No description yet."; window.MN.tools?.details(d, l, body); [d.network && pill(d.network), q && pill(q), d.sizeOnDisk ? pill(size(d.sizeOnDisk)) : null, tv && d.status ? pill(d.status === "ended" ? "Ended" : "Continuing") : null].filter(Boolean).forEach(p => pl.append(p));
       });
     });
   }
@@ -347,7 +373,9 @@
         haptic(12); say(already ? "That's already in your library." : "Requested. It'll show up in Downloads.");
         S.forYou = S.forYou.filter(f => Number(f.tmdb) !== Number(item.tmdbId)); await loadBasics(); closeSheet(); render();
       };
-      const acts = el("div", "mn-acts"); acts.append(go); body.append(acts);
+      const acts = el("div", "mn-acts"); acts.append(go);
+      if (item.fromForYou) for (const [a, t] of [["watched", "Already watched"], ["hide", "Don't recommend again"]]) { const b = el("button", "au-btn", t); b.type = "button"; b.onclick = () => window.MN.tools?.markPick(item, a, () => closeSheet()); acts.append(b); }
+      body.append(acts);
     });
   }
 
@@ -355,7 +383,7 @@
   let find = null, searchSeq = 0;
   function openSearch() {
     if (find) return; closeMenu(); haptic(5);
-    find = el("div", "mn-search"); const box = el("div", "box"), inp = el("input"), res = el("div", "res"); inp.placeholder = "Search your library, or something new to request…"; inp.setAttribute("aria-label", "Search"); inp.autocomplete = "off";
+    find = el("div", "mn-search"); find.style.setProperty("--mn-n", S.phone ? 3 : Math.min(S.cols, 7)); const box = el("div", "box"), inp = el("input"), res = el("div", "res"); inp.placeholder = "Search your library, or something new to request…"; inp.setAttribute("aria-label", "Search"); inp.autocomplete = "off";
     box.append(inp, res); find.append(box); document.body.append(find); inp.focus();
     const close = () => { find?.remove(); find = null; removeEventListener("keydown", keys, true); };
     const keys = e => { if (e.key === "Escape") { e.preventDefault(); close(); } };
@@ -378,30 +406,34 @@
   addEventListener("keydown", e => { if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") && !sheet && !find) { e.preventDefault(); openSearch(); } });
 
   // ---------- tabs and drawing ----------
-  const VIEWS = ["discover", "library", "upcoming", "downloads", "needs"];
+  const VIEWS = ["discover", "library", "upcoming", "downloads", "needs", "autopilot"];
   function render() {
     closeMenu(); const v = $("mnView"); v.replaceChildren();
     document.querySelectorAll("#mnTabs button").forEach(b => { const on = b.dataset.v === S.view; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
     if (S.err) v.append(note("Sonarr and Radarr aren't answering", S.err));
-    ({ discover: drawDiscover, library: drawLibrary, upcoming: drawUpcoming, downloads: drawDownloads, needs: drawNeeds })[S.view](v);
+    layout(); lastN = S.cols;
+    document.getElementById("mnSel")?.classList.remove("show");
+    ({ discover: drawDiscover, library: drawLibrary, upcoming: drawUpcoming, downloads: drawDownloads, needs: drawNeeds, autopilot: v2 => window.MN.tools ? window.MN.tools.drawAutopilot(v2) : v2.append(note("Loading…", "")) })[S.view](v);
     badges();
   }
   async function setView(k) {
     if (!VIEWS.includes(k)) k = "discover"; S.view = k; store.set("mn_view", k); try { history.replaceState(history.state, "", "#" + k); } catch {} render(); scrollTo({ top: 0 });
     if (k === "upcoming" && !S.calendar.length) { await loadCalendar(); if (S.view === k) render(); }
-    if (k === "downloads" || k === "needs") { await Promise.all([loadDownloads(), loadAutopilot()]); if (S.view === k) render(); }
+    if (k === "downloads" || k === "needs" || k === "autopilot") { await Promise.all([loadDownloads(), loadAutopilot(), k === "autopilot" ? window.MN.tools?.loadStorage() : null, k === "needs" ? window.MN.tools?.loadChecks() : null]); if (S.view === k) render(); }
   }
   document.querySelectorAll("#mnTabs button").forEach(b => b.onclick = () => { haptic(4); setView(b.dataset.v); });
   addEventListener("hashchange", () => { const k = location.hash.slice(1); if (VIEWS.includes(k) && k !== S.view) setView(k); });
 
   async function start() {
     const first = location.hash.slice(1); S.view = VIEWS.includes(first) ? first : (store.get("mn_view", "discover") || "discover"); if (!VIEWS.includes(S.view)) S.view = "discover";
-    const v = $("mnView"); v.append(skelRow(8)); // before the first answers
+    layout(); const v = $("mnView"); v.append(skelRow(8)); // before the first answers
     await Promise.all([loadBasics(), loadDownloads(), loadAutopilot(), loadCalendar(), loadDiscover()]);
     render();
     setInterval(() => { if (!document.hidden) { loadDownloads().then(() => { if (S.view === "downloads" && !sheet && !find) render(); }); } }, 6000);
     setInterval(() => { if (!document.hidden) loadAutopilot(); }, 60000);
   }
   document.addEventListener("visibilitychange", () => document.body.classList.toggle("still", document.hidden));
+  window.MN = { S, el, api, say, haptic, svg, plural, size, norm, store, TVS, TV_SUFFIX, pill, head, mountSheet, closeSheet: () => closeSheet(), tvMenu, playOn, playRef, section, note, render: () => render(), loadBasics, loadDownloads, loadAutopilot, openTitle, ib, canPlay, setView, clock, sheetOpen: () => Boolean(sheet), tools: null };
+  window.dispatchEvent(new Event("mn-ready"));
   gate({ message: "Sign in to see your library, downloads and what needs you.", onReady() { start(); } });
 })();
