@@ -17,17 +17,3 @@
 
 /screen/*
   Cache-Control: no-cache
-
-# Homebase's own pages and scripts change often and keep the same ?v= tag: make browsers check for a newer copy every time (a quick 304 when unchanged)
-/media/next/*
-  Cache-Control: no-cache
-/remote/next/*
-  Cache-Control: no-cache
-/minecraft/next/*
-  Cache-Control: no-cache
-/report/next/*
-  Cache-Control: no-cache
-/aurora/*
-  Cache-Control: no-cache
-/aurora.css
-  Cache-Control: no-cache
