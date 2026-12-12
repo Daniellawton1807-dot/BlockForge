@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b1020">
+<meta name="theme-color" content="#07090f">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -11,126 +11,85 @@
 <meta name="apple-mobile-web-app-title" content="Homebase">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Minecraft — Homebase</title>
-<link rel="stylesheet" href="../style.css?v=homebase-rp-1">
-<link rel="stylesheet" href="../hub.css?v=homebase-ops-1">
-<link rel="stylesheet" href="../cinema.css?v=cinema-3">
-<style>
-  .mc-hero { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
-  .mc-block { flex: none; width: 64px; height: 64px; border-radius: 14px; background: linear-gradient(180deg, #6bbf3a 0 28%, #8b5a2b 28% 100%); box-shadow: inset 0 -6px 0 rgba(0,0,0,.18), var(--hub-shadow); }
-  .mc-title { flex: 1; min-width: 200px; }
-  .mc-title h2 { margin: 4px 0 2px; font-size: 24px; letter-spacing: -.01em; }
-  .mc-title .motd { color: var(--muted); font-size: 14px; }
-  .mc-state { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
-  .mc-state i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-  .mc-state.on { color: var(--green); } .mc-state.on i { background: var(--green); box-shadow: 0 0 9px var(--green); }
-  .mc-state.busy { color: var(--hub-amber); } .mc-state.busy i { background: var(--hub-amber); animation: hub-pulse 1.4s ease-in-out infinite; }
-  .mc-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
-  .mc-players { display: flex; flex-wrap: wrap; gap: 10px; }
-  .mc-player { display: inline-flex; align-items: center; gap: 10px; padding: 6px 14px 6px 6px; border-radius: 12px; background: var(--hub-soft); border: 1px solid var(--line); font-weight: 650; }
-  .mc-player img { width: 32px; height: 32px; border-radius: 7px; image-rendering: pixelated; background: var(--hub-soft-2); }
-  .mc-log { margin: 0; height: 280px; overflow: auto; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 70%, #000);
-    font: 12px/1.55 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; color: color-mix(in srgb, var(--text) 82%, transparent); white-space: pre-wrap; word-break: break-word; }
-  .mc-cmd { display: flex; gap: 8px; margin-top: 10px; }
-  .mc-cmd input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--hub-soft); color: var(--text); font: 13.5px ui-monospace, Menlo, monospace; outline: 0; }
-  .mc-cmd input:focus { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
-  .mc-modbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 14px 16px; border-radius: 14px; background: var(--hub-soft); border: 1px solid var(--line); }
-  .mc-modbar .txt { flex: 1 1 240px; min-width: 0; } .mc-modbar b { display: block; font-size: 15px; } .mc-modbar small { color: var(--muted); font-size: 12.5px; }
-  .mc-removed { margin-top: 10px; padding: 12px 16px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--hub-amber) 45%, var(--line)); background: color-mix(in srgb, var(--hub-amber) 9%, transparent); font-size: 13.5px; }
-  .mc-removed ul { margin: 6px 0 0; padding-left: 18px; } .mc-removed li { word-break: break-all; }
-  .mc-mods { list-style: none; margin: 12px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
-  .mc-mod { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; border-top: 1px solid var(--line); }
-  .mc-mod:first-child { border-top: 0; }
-  .mc-mod .info { flex: 1; min-width: 0; } .mc-mod .nm { font-weight: 650; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mc-mod .meta { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
-  .mc-mod .tag { display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: 6px; font-size: 10.5px; font-weight: 800; color: #fff; background: var(--hub-grad); vertical-align: 1px; }
-  .mc-mod a.hub-btn { flex: none; width: 42px; padding: 0; justify-content: center; }
-  .mc-modtools { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-  .mc-modtools input { flex: 1 1 200px; min-width: 0; height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--hub-soft); color: var(--text); font: inherit; outline: 0; }
-  .mc-drop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 10px; padding: 14px 16px; border-radius: 14px; border: 2px dashed var(--line); transition: border-color .15s, background .15s; }
-  .mc-drop .txt { flex: 1 1 240px; min-width: 0; } .mc-drop b { display: block; font-size: 15px; } .mc-drop small { color: var(--muted); font-size: 12.5px; }
-  .mc-drop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
-  .mc-uploads { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-  .mc-up { display: flex; align-items: center; gap: 10px; font-size: 13px; } .mc-up .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mc-up .bar { flex: none; width: 140px; height: 6px; border-radius: 6px; background: var(--hub-soft-2); overflow: hidden; } .mc-up .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
-  .mc-up .st { flex: none; color: var(--muted); max-width: 45%; } .mc-up.ok .st { color: var(--green); } .mc-up.bad .st { color: var(--red, #ff6b6b); }
-  @media (max-width: 680px) { .mc-actions .hub-btn { flex: 1 1 45%; } .mc-log { height: 220px; } }
-</style>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/aurora.css?v=au-8">
+<link rel="stylesheet" href="/minecraft/next/minecraft.css?v=mx-1">
 </head>
-<body>
-<div class="layout">
-<aside class="sidebar">
-  <a class="brand" href="/"><span class="logo">H</span><span>homebase<small>PERSONAL HOMELAB</small></span></a>
-  <div class="nav-title">WORKSPACE</div>
-  <a class="nav" href="/"><span>◫</span> Overview</a>
-  <a class="nav" href="/media/"><span>▤</span> Media hub</a>
-  <a class="nav" href="/remote/"><span>◎</span> Remote</a>
-  <a class="nav active" href="/minecraft/" aria-current="page"><span>⬢</span> Minecraft</a>
-  <a class="nav" href="/report/"><span>▥</span> Report</a>
-  <a class="nav" href="/#apps"><span>▦</span> Apps</a>
-  <div class="side-bottom"><div class="server"><i></i><div><b>Minecraft</b><small id="mcSideLabel">Checking the server…</small></div></div><p>Your NeoForge server, run by Crafty. Players join through play.gg.</p></div>
-</aside>
-<main class="main">
-  <header class="topbar">
-    <div><div class="kicker">YOUR GAME SERVER</div><h1>Minecraft</h1><a class="hub-btn small ghost" href="/minecraft/next/" style="margin-top:8px;display:inline-flex">New Minecraft page (preview) ›</a></div>
-    <div class="top-right">
-      <button id="hubSignOut" class="icon-btn" type="button" title="Sign out" aria-label="Sign out" hidden></button>
-      <button id="hubThemeToggle" class="icon-btn" type="button" aria-label="Toggle theme"></button>
-    </div>
-  </header>
+<body class="au" data-mood="calm">
+<div class="au-bg" aria-hidden="true"><i class="b b1"></i><i class="b b2"></i><i class="b b3"></i><i class="grain"></i></div>
 
-  <section id="hubGate" class="download-login-panel media-access-panel hub-gate" hidden aria-labelledby="hubGateTitle">
-    <div><div class="kicker">PRIVATE CONTROLS</div><h2 id="hubGateTitle">Sign in to manage the server</h2><p id="hubGateMessage" class="download-auth-message" aria-live="polite">Checking this device's sign-in…</p></div>
-    <form id="hubLoginForm" class="download-login" autocomplete="on">
+<header class="au-nav">
+  <a class="au-logo" href="/" aria-label="Homebase home">H</a>
+  <nav aria-label="Homebase">
+    <a href="/">Home</a><a href="/media/">Media</a><a href="/remote/">Remote</a><a href="/minecraft/" aria-current="page">Minecraft</a><a href="/report/">Report</a>
+  </nav>
+  <button class="au-out" id="hubSignOut" type="button" hidden>Sign out</button>
+</header>
+
+<main class="mx-wrap">
+  <section class="mx-head rise" style="--i:0"><div><h1>Minecraft</h1><p id="mxWho">Your game server.</p></div></section>
+
+  <section id="hubGate" class="au-card au-gate rise" style="--i:1" hidden aria-labelledby="hubGateTitle">
+    <h2 id="hubGateTitle">Sign in to the server</h2>
+    <p id="hubGateMessage" aria-live="polite">Checking this device…</p>
+    <form id="hubLoginForm" autocomplete="on">
       <label>Username<input id="hubUsername" name="username" type="text" autocomplete="username" maxlength="512" required></label>
       <label>Password<input id="hubPassword" name="password" type="password" autocomplete="current-password" maxlength="512" required></label>
-      <label class="remember-row"><input id="hubRemember" type="checkbox"><span>Remember me on this device<small>The same Homebase sign-in as the Media hub.</small></span></label>
-      <button class="download-login-button" type="submit">Sign in</button>
+      <label class="remember"><input id="hubRemember" type="checkbox"> Remember me on this device</label>
+      <button class="au-btn pri" type="submit">Sign in</button>
     </form>
   </section>
 
   <div id="hubContent" hidden>
-    <section class="hub-card" aria-label="Server status">
-      <div class="mc-hero">
-        <div class="mc-block" aria-hidden="true"></div>
-        <div class="mc-title">
-          <div class="mc-state" id="mcState"><i></i><span>Checking…</span></div>
-          <h2 id="mcName">Main World</h2>
-          <div class="motd" id="mcMotd"></div>
-        </div>
+    <section class="mx-hero rise" style="--i:1" id="mxHero" aria-label="Server status">
+      <div class="top"><div class="state" id="mxState"><i></i><span>Checking…</span></div><div class="faces" id="mxFaces" aria-hidden="true"></div></div>
+      <h2 id="mxName">Minecraft</h2>
+      <p class="motd" id="mxMotd"></p>
+      <div class="join" id="mxJoin" hidden></div>
+      <div class="acts" id="mxActs"></div>
+      <div class="banner" id="mxRestart" hidden></div>
+    </section>
+
+    <section class="mx-vitals rise" style="--i:2" id="mxVitals" aria-label="Vitals"></section>
+
+    <div class="mx-cols">
+      <div class="mx-col">
+        <section class="mx-card rise" style="--i:3" aria-labelledby="mxPlH"><div class="rh"><h3 id="mxPlH">Players</h3><span class="aside" id="mxPlN"></span></div><div id="mxPlayers"></div></section>
+        <section class="mx-card rise" style="--i:4" id="mxBackCard" aria-labelledby="mxBkH"><div class="rh"><h3 id="mxBkH">Backups</h3><span class="aside" id="mxBkN"></span></div><div id="mxBackups"></div></section>
       </div>
-      <div class="mc-actions" id="mcActions"></div>
-    </section>
+      <section class="mx-card mx-consolec rise" style="--i:3" id="mxConsoleCard" aria-labelledby="mxCoH">
+        <div class="rh"><h3 id="mxCoH">Console</h3><div class="seg2" id="mxFilter" role="group" aria-label="Filter the log"><button type="button" data-f="all" class="on">All</button><button type="button" data-f="chat">Chat</button><button type="button" data-f="joins">Joins</button><button type="button" data-f="warn">Problems</button></div></div>
+        <div class="mx-log" id="mxLog" aria-live="off" tabindex="0"></div>
+        <div class="chips" id="mxQuick"></div>
+        <form class="mx-cmd" id="mxCmdForm"><input id="mxCmd" placeholder="Run a command, e.g. say Server restarting soon" autocomplete="off" maxlength="200" aria-label="Server command"><button class="au-btn pri" type="submit">Send</button></form>
+      </section>
+    </div>
 
-    <div class="hub-stats" id="mcStats" style="margin-top:18px"></div>
-
-    <section class="hub-section">
-      <div class="hub-section-head"><div><div class="kicker">WHO'S ON</div><h3>Players</h3></div><span class="aside" id="mcPlayerCount"></span></div>
-      <div id="mcPlayers"></div>
-    </section>
-
-    <section class="hub-section" id="mcModsSection">
-      <div class="hub-section-head"><div><div class="kicker">MODS</div><h3>Mods on the server</h3></div><span class="aside" id="mcModCount"></span></div>
-      <div id="mcModBar" class="mc-modbar"><div class="txt"><b>Loading the mods…</b></div></div>
-      <div id="mcDrop" class="mc-drop"><input id="mcFiles" type="file" accept=".jar" multiple hidden>
-        <div class="txt"><b>Add mods to the server</b><small>Drop .jar files here, or choose them. They load the next time the server restarts.</small></div>
-        <button class="hub-btn" id="mcChoose" type="button">Choose files</button></div>
-      <div id="mcUploads" class="mc-uploads"></div>
-      <div id="mcRemoved" class="mc-removed" hidden></div>
-      <div class="mc-modtools"><input id="mcModSearch" type="search" placeholder="Search mods" aria-label="Search mods" autocomplete="off"></div>
-      <ul class="mc-mods" id="mcModList"></ul>
-      <div class="mc-modtools"><button class="hub-btn" id="mcModMore" type="button" hidden></button></div>
-    </section>
-
-    <section class="hub-section">
-      <div class="hub-section-head"><div><div class="kicker">CONSOLE</div><h3>Server log</h3></div><span class="aside">Updates every few seconds</span></div>
-      <pre class="mc-log" id="mcLog" aria-live="off"></pre>
-      <form class="mc-cmd" id="mcCmdForm"><input id="mcCmd" placeholder="Run a command, e.g. say Server restarting soon" autocomplete="off" maxlength="200" aria-label="Server command"><button class="hub-btn" type="submit">Send</button></form>
+    <section class="mx-card rise" style="--i:5" id="mxMods" aria-labelledby="mxMoH">
+      <div class="rh"><h3 id="mxMoH">Mods</h3><span class="aside" id="mxModCount"></span></div>
+      <div class="mx-modbar" id="mxModBar"><div class="txt"><b>Loading the mods…</b></div></div>
+      <div class="banner warn" id="mxLoadNote" hidden></div>
+      <div class="mx-drop" id="mxDrop"><input id="mxFiles" type="file" accept=".jar" multiple hidden><div class="txt"><b>Add mods to the server</b><small>Drop .jar files here, or choose them. They load the next time the server restarts.</small></div><button class="au-btn" id="mxChoose" type="button">Choose files</button></div>
+      <div class="mx-uploads" id="mxUploads"></div>
+      <div class="banner" id="mxRemoved" hidden></div>
+      <input class="mx-search" id="mxModSearch" type="search" placeholder="Search mods" aria-label="Search mods" autocomplete="off">
+      <div id="mxModList"></div>
+      <button class="au-btn mx-more" id="mxModMore" type="button" hidden></button>
     </section>
   </div>
-  <footer><span>HOMEBASE</span><i>•</i> Minecraft <small>Status and controls come from Crafty Controller through tvbot and the private Cloudflare connection. Nothing about the server is exposed to the internet.</small></footer>
 </main>
-</div>
-<script src="../hub.js?v=homebase-mc-login-1"></script>
-<script src="../minecraft.js?v=homebase-mc-upload-1"></script>
+
+<nav class="au-tabs" aria-label="Homebase">
+  <a href="/"><svg class="i" viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>Home</a>
+  <a href="/media/"><svg class="i" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-2 14.5v-9l7 4.5-7 4.5z"/></svg>Media</a>
+  <a href="/remote/"><svg class="i" viewBox="0 0 24 24"><path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm5 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm0 6l-3 3 3 3 3-3-3-3z"/></svg>Remote</a>
+  <a href="/minecraft/" aria-current="page"><svg class="i" viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7l9-5zm0 2.3L5.5 7.9 12 11.5l6.5-3.6L12 4.3zM5 9.6v6.8l6 3.3v-6.8L5 9.6zm14 0l-6 3.3v6.8l6-3.3V9.6z"/></svg>Minecraft</a>
+  <a href="/report/"><svg class="i" viewBox="0 0 24 24"><path d="M5 20V10h3v10H5zm5.5 0V4h3v16h-3zM16 20v-7h3v7h-3z"/></svg>Report</a>
+</nav>
+
+<script src="/config.js?v=homebase-ov2-4"></script>
+<script src="/hub.js?v=homebase-push-1"></script>
+<script src="/minecraft/next/minecraft.js?v=mx-1"></script>
 </body>
 </html>
