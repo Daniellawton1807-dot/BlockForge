@@ -59,6 +59,10 @@
   // ---------- play on a TV ----------
   async function playOn(what, key) {
     haptic();
+    if (key === "mc") {   // the Streamer tile in the Minecraft screens
+      const j = await api("/api/jarvis/streamer/play", { method: "POST", body: { text: what } });
+      say(j.data?.text || (j.ok ? "Playing on the Minecraft screen." : "Couldn't reach the Minecraft screen."), j.ok ? "" : "error"); return;
+    }
     const r = await api("/api/tv/cmd", { method: "POST", body: { text: "play " + what + (TV_SUFFIX[key] || "") } });
     say(r.ok ? (r.data.text || "Playing on " + TVS[key] + ".") : (r.data?.error || "The TV didn't answer."), r.ok ? "" : "error");
   }
@@ -68,6 +72,7 @@
   function tvMenu(anchor, title, pick) {
     closeMenu(); menu = el("div", "mn-menu"); menu.setAttribute("role", "menu"); menu.append(el("h4", null, title));
     for (const [k, n] of Object.entries(TVS)) { const b = el("button"); b.type = "button"; b.setAttribute("role", "menuitem"); b.append(svg("tv"), document.createTextNode(n)); b.onclick = () => { closeMenu(); pick(k); }; menu.append(b); }
+    { const b = el("button"); b.type = "button"; b.setAttribute("role", "menuitem"); b.append(svg("tv"), document.createTextNode("Minecraft screen")); b.onclick = () => { closeMenu(); pick("mc"); }; menu.append(b); }
     document.body.append(menu);
     const r = anchor.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight;
     menu.style.left = Math.max(10, Math.min(innerWidth - w - 10, r.left + r.width / 2 - w / 2)) + "px"; menu.style.top = Math.max(10, r.top - h - 10 < 10 ? r.bottom + 10 : r.top - h - 10) + "px";
