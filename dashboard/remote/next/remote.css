@@ -58,10 +58,10 @@ button.chip { border: 1px solid var(--line-2); border-radius: 999px; background:
 /* rails */
 #rmRails h4 { margin: 18px 0 8px; font-size: 14px; font-weight: 600; color: var(--ink-2); } #rmRails h4:first-child { margin-top: 0; }
 .rail { display: flex; gap: 14px; overflow-x: auto; padding: 4px 2px 12px; scroll-snap-type: x proximity; scrollbar-width: none; } .rail::-webkit-scrollbar { display: none; }
-.rm-poster { all: unset; box-sizing: border-box; cursor: pointer; flex: 0 0 clamp(112px, 12vw, 150px); scroll-snap-align: start; } .rm-poster:focus-visible .art { outline: 2px solid hsl(var(--h2) 95% 70%); outline-offset: 3px; }
+.rm-poster { all: unset; box-sizing: border-box; cursor: pointer; width: clamp(112px, 12vw, 150px); flex: 0 0 auto; min-width: 0; overflow: hidden; scroll-snap-align: start; } .rm-poster:focus-visible .art { outline: 2px solid hsl(var(--h2) 95% 70%); outline-offset: 3px; }
 .rm-poster .art { position: relative; aspect-ratio: 2 / 3; border-radius: 14px; overflow: hidden; background: linear-gradient(150deg, hsl(var(--h1) 40% 22%), hsl(var(--h2) 40% 14%)) center / cover no-repeat; border: 1px solid var(--line); display: grid; place-items: center; text-align: center; padding: 8px; font-size: 13px; transition: transform .3s var(--ease); }
 .rm-poster:hover .art { transform: translateY(-4px) scale(1.03); } .rm-poster .pr { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(0, 0, 0, .5); } .rm-poster .pr i { display: block; height: 100%; background: var(--grad); }
-.rm-poster .t { margin-top: 8px; font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .rm-poster .s { font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rm-poster .t { display: block; margin-top: 8px; font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .rm-poster .s { font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* pad */
 .dpad { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); gap: 8px; aspect-ratio: 1; max-width: 320px; margin: 0 auto 16px; padding: 14px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 255, 255, .06), rgba(255, 255, 255, .02)); border: 1px solid var(--line); }
