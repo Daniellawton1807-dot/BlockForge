@@ -45,7 +45,7 @@
   }
   async function loadExtras() {
     const [h, p, b] = await Promise.all([api("/api/tv/api/minecraft/history"), api("/api/tv/api/minecraft/players"), api("/api/tv/api/minecraft/backups")]);
-    if (h.ok) hist = h.data.points || []; if (p.ok) people = p.data.players || []; if (b.ok) backs = b.data;
+    if (h.ok) hist = h.data.points || []; if (p.ok) people = p.data.players || []; if (b.ok) backs = b.data; else $("mxBackups").replaceChildren(el("p", "empty", errorText(b, "Couldn't read the backups.")));
     drawVitals(); drawPlayers(); drawBackups();
   }
 
@@ -139,7 +139,7 @@
 
   // ---------- backups ----------
   function drawBackups() {
-    const box = $("mxBackups"); box.replaceChildren(); if (!backs) return; const list = backs.backups || [];
+    if (!backs) return; const box = $("mxBackups"); box.replaceChildren(); const list = backs.backups || [];
     $("mxBkN").textContent = backs.count ? `${backs.count} kept · ${mb(backs.totalSize)}` : "";
     if (!list.length) { box.append(el("p", "empty", "No backups found yet.")); return; }
     const hours = (Date.now() / 1000 - list[0].at) / 3600;
