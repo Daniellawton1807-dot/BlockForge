@@ -69,6 +69,19 @@
     if (Object.keys(S.health).length) box.append(chip(down ? plural(down, "app") + " down" : "All apps up", down ? "bad" : "ok"));
   }
 
+  // The banner picture: ask for the real 1080p backdrop (the default is a small portrait poster, which looked awful stretched wide), then fall back.
+  function setArt(art, urls) {
+    const key = urls.join("|");
+    if (art.dataset.key === key) return;
+    art.dataset.key = key; art.classList.remove("ready", "portrait"); art.style.backgroundImage = "";
+    (function next(i) {
+      if (i >= urls.length) return;
+      const im = new Image();
+      im.onload = () => { if (art.dataset.key !== key) return; art.style.backgroundImage = `url("${urls[i]}")`; art.classList.toggle("portrait", im.naturalHeight > im.naturalWidth); requestAnimationFrame(() => art.classList.add("ready")); };
+      im.onerror = () => next(i + 1); im.src = urls[i];
+    })(0);
+  }
+
   // ---------- the scene: what's on right now, or what's coming tonight ----------
   function paintScene() {
     const body = $("auSceneBody"), art = $("auArt"); body.replaceChildren();
@@ -76,7 +89,8 @@
     const k = el("div", "k"), h = el("h1"), p = el("p");
     if (on) {
       const x = on.p;
-      art.style.backgroundImage = `url("/api/tv/img/${encodeURIComponent(x.backdrop || x.thumb)}")`;
+      const big = encodeURIComponent(x.backdrop || x.thumb), own = encodeURIComponent(x.thumb);
+      setArt(art, [`/api/tv/img/${big}?type=Backdrop&h=1080`, `/api/tv/img/${own}?type=Thumb&h=1080`, `/api/tv/img/${own}?type=Primary&h=900`]);
       k.textContent = (x.paused ? "Paused" : "Now playing") + " · " + on.name; h.textContent = x.title || "Playing";
       const left = x.runtime > 0 ? Math.max(1, Math.round((x.runtime - x.position) / 60)) + " min left" : "";
       p.textContent = [x.subtitle, left].filter(Boolean).join(" · ");
@@ -85,7 +99,7 @@
       const a = el("div", "acts"), r = link("/remote/", "au-btn pri"); r.append(svg("remote"), document.createTextNode("Open the remote")); a.append(r); body.append(a);
     } else if (S.tonight.length) {
       const e = S.tonight[0];
-      art.style.backgroundImage = e.fanartUrl || e.posterUrl ? `url("${String(e.fanartUrl || e.posterUrl).replace(/["\\]/g, "")}")` : "";
+      setArt(art, [e.fanartUrl, e.posterUrl].filter(Boolean).map(u => String(u).replace(/["\\]/g, "")));
       k.textContent = "Tonight"; h.textContent = plural(S.tonight.length, "new episode");
       p.textContent = S.tonight.slice(0, 3).map(x => x.title).join(" · ");
       body.append(k, h, p);
@@ -96,7 +110,7 @@
       }
       body.append(tiles);
     } else {
-      art.style.backgroundImage = "";
+      setArt(art, []);
       k.textContent = S.loaded ? "All quiet" : "Homebase"; h.textContent = S.loaded ? "Nothing needs you." : "Sign in to wake it up";
       p.textContent = S.loaded ? "The TVs are idle, nothing is downloading and the server is calm. Pick something to watch." : "Your TVs, downloads and the game server show up here.";
       body.append(k, h, p);
