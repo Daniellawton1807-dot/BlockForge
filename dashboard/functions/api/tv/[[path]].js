@@ -5,7 +5,7 @@ import { json, loginConfigured, mcSession, readJsonBody, validRequestOrigin, val
 const ARR_BRIDGE_BINDING = "ARR_BRIDGE";
 const ROUTES = {
   GET: new Set(["api/status", "api/foryou", "api/locate", "api/minecraft", "api/minecraft/mods", "api/minecraft/mod", "api/minecraft/modzip", "api/sessions", "api/feedback", "api/librarycheck", "api/library", "api/discover", "api/watchdata", "img"]),
-  POST: new Set(["api/key", "api/type", "api/seek", "api/playhere", "api/minecraft", "api/minecraft/upload", "api/feedback", "cmd"])
+  POST: new Set(["api/key", "api/type", "api/seek", "api/sleep", "api/track", "api/playhere", "api/minecraft", "api/minecraft/upload", "api/feedback", "cmd"])
 };
 
 // A mod file from the Minecraft page, streamed through to tvbot (which checks it and puts it in the server's mods folder)

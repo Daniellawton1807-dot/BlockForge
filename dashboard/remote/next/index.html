@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07090f">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Homebase">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Remote — Homebase</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/aurora.css?v=au-8">
+<link rel="stylesheet" href="/remote/next/remote.css?v=rm-1">
+</head>
+<body class="au" data-mood="calm">
+<div class="au-bg" aria-hidden="true"><i class="b b1"></i><i class="b b2"></i><i class="b b3"></i><i class="grain"></i></div>
+
+<header class="au-nav">
+  <a class="au-logo" href="/" aria-label="Homebase home">H</a>
+  <nav aria-label="Homebase">
+    <a href="/">Home</a><a href="/media/">Media</a><a href="/remote/" aria-current="page">Remote</a><a href="/minecraft/">Minecraft</a><a href="/report/">Report</a>
+  </nav>
+  <button class="au-out" id="hubSignOut" type="button" hidden>Sign out</button>
+</header>
+
+<main class="rm-wrap">
+  <section class="rm-head rise" style="--i:0"><div><h1>Remote</h1><p id="rmSub">Your TVs, from anywhere.</p></div></section>
+
+  <section id="hubGate" class="au-card au-gate rise" style="--i:1" hidden aria-labelledby="hubGateTitle">
+    <h2 id="hubGateTitle">Welcome home</h2>
+    <p id="hubGateMessage" aria-live="polite">Checking this device…</p>
+    <form id="hubLoginForm" autocomplete="on">
+      <label>Username<input id="hubUsername" name="username" type="text" autocomplete="username" maxlength="512" required></label>
+      <label>Password<input id="hubPassword" name="password" type="password" autocomplete="current-password" maxlength="512" required></label>
+      <label class="remember"><input id="hubRemember" type="checkbox"> Remember me on this device</label>
+      <button class="au-btn pri" type="submit">Sign in</button>
+    </form>
+  </section>
+
+  <div id="hubContent" hidden>
+    <div class="rm-tvs rise" style="--i:1" id="rmTvs" role="group" aria-label="Choose a TV"></div>
+    <div class="rm-grid">
+      <div class="rm-main">
+        <section class="rm-np rise" style="--i:2" id="rmNp" aria-label="Now playing">
+          <div class="art" id="rmArt"></div>
+          <div class="in">
+            <div class="state" id="rmState"><i></i><span id="rmStateText">Connecting…</span></div>
+            <h2 id="rmTitle">Nothing playing</h2>
+            <p class="sub" id="rmSubT">Pick something below, or say what to play.</p>
+            <div class="skips" id="rmSkips" hidden></div>
+            <div class="seek" id="rmSeek" role="slider" aria-label="Position" tabindex="0"><div class="bar"><span class="seg" id="rmSegs"></span><i id="rmBar"></i><b id="rmKnob"></b><span class="chap" id="rmChaps"></span></div></div>
+            <div class="times"><span id="rmPos"></span><span id="rmEnds"></span><span id="rmLeft"></span></div>
+            <div class="transport">
+              <button class="rk" id="rmPrev" aria-label="Previous episode" type="button"></button>
+              <button class="rk" id="rmBack" aria-label="Back" type="button"></button>
+              <button class="rk big" id="rmPlay" aria-label="Play or pause" type="button"></button>
+              <button class="rk" id="rmFwd" aria-label="Forward" type="button"></button>
+              <button class="rk" id="rmNext" aria-label="Next episode" type="button"></button>
+            </div>
+            <div class="tools" id="rmTools"></div>
+          </div>
+        </section>
+
+        <section class="rm-card rise" style="--i:3" aria-label="Say a command">
+          <h3>Say what you want</h3>
+          <form class="say" id="rmSayForm">
+            <button type="button" class="rk mic" id="rmMic" aria-label="Speak a command"></button>
+            <input id="rmSay" placeholder="Pause, rewind 2 minutes, play The Flash…" autocomplete="off" enterkeyhint="go" aria-label="Command">
+            <button class="au-btn pri" type="submit">Send</button>
+          </form>
+          <div class="hint" id="rmHint"></div>
+          <div class="chips" id="rmShort"></div>
+        </section>
+
+        <section class="rm-card rise" style="--i:4" aria-label="Play something">
+          <div class="rm-rh"><h3>Play something</h3><div class="tgt" id="rmTgt" role="group" aria-label="Play on"></div></div>
+          <div id="rmRails"></div>
+        </section>
+      </div>
+
+      <aside class="rm-side">
+        <section class="rm-card rm-pad rise" style="--i:3" aria-label="Navigation pad">
+          <div class="rm-rh"><h3>Pad</h3><div class="seg2" id="rmMode" role="group" aria-label="Pad style"><button type="button" data-mode="buttons">Buttons</button><button type="button" data-mode="swipe">Swipe</button></div></div>
+          <div class="dpad" id="rmDpad"></div>
+          <div class="touch" id="rmTouch" hidden aria-label="Touchpad: swipe to move, tap for OK"><div class="h">Swipe to move<br>Tap for OK</div><div class="dot" id="rmDot"></div></div>
+          <div class="row3" id="rmRow3"></div>
+          <div class="row4" id="rmRow4"></div>
+          <form class="type" id="rmType"><input id="rmTypeText" placeholder="Type into a search box on the TV" autocomplete="off" enterkeyhint="send"><button class="au-btn" type="submit">Type</button></form>
+          <div class="kb">Keyboard: arrows move · Enter OK · Esc back · H home · Space play/pause · +/− volume</div>
+        </section>
+      </aside>
+    </div>
+  </div>
+</main>
+
+<nav class="au-tabs" aria-label="Homebase">
+  <a href="/"><svg class="i" viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>Home</a>
+  <a href="/media/"><svg class="i" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-2 14.5v-9l7 4.5-7 4.5z"/></svg>Media</a>
+  <a href="/remote/" aria-current="page"><svg class="i" viewBox="0 0 24 24"><path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm5 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm0 6l-3 3 3 3 3-3-3-3z"/></svg>Remote</a>
+  <a href="/minecraft/"><svg class="i" viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7l9-5zm0 2.3L5.5 7.9 12 11.5l6.5-3.6L12 4.3zM5 9.6v6.8l6 3.3v-6.8L5 9.6zm14 0l-6 3.3v6.8l6-3.3V9.6z"/></svg>Minecraft</a>
+  <a href="/report/"><svg class="i" viewBox="0 0 24 24"><path d="M5 20V10h3v10H5zm5.5 0V4h3v16h-3zM16 20v-7h3v7h-3z"/></svg>Report</a>
+</nav>
+
+<script src="/config.js?v=homebase-ov2-4"></script>
+<script src="/hub.js?v=homebase-push-1"></script>
+<script src="/remote/next/remote.js?v=rm-1"></script>
+</body>
+</html>

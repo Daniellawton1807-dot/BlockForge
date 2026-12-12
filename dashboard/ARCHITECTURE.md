@@ -193,3 +193,5 @@ checking for console errors and horizontal overflow (`document.documentElement.s
 - *Play on Minecraft screen*: Play-on menus call `/api/jarvis/streamer/play` (Jarvis `streamer_play` tool; needs a Screen Player open).
 - *Slow downloads while someone streams*: `/api/jarvis/throttle` (Jarvis `app/throttle.py`, off by default).
 - *1080p copy of a 4K film*: `/api/jarvis/twin` (Jarvis `app/twin.py`; cron runs `jarvis/host/twin-worker.py` overnight, which runs an ffmpeg container). Code lives in `~/vault-claude/jarvis`, not this repo.
+
+**Remote preview (`/remote/next/`, 2026-12-12):** `remote/next/{index.html,remote.js,remote.css}`; same `tv/[[path]]` calls as `/remote/`, plus tvbot `GET api/status` now returns `audio`, `subs`, `chapters`, `segments` (Jellyfin intro/outro marks), `audioIndex`, `subIndex`, `sleepAt`; `POST api/track {tv, kind: "audio"|"subtitle", index}` and `POST api/sleep {tv, minutes}` (in-memory timer in tvbot, lost on restart). Saved shortcuts live in the browser (`rm_short`). Test: `~/webdisplays/tests/remote-next-test.js`.
