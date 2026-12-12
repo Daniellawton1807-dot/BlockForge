@@ -172,7 +172,10 @@ export function normalizeLibraryItem(service, item) {
     posterUrl: posterUrl(item),
     fanartUrl: fanartUrl(item),
     episodeFileCount: Number(item.statistics?.episodeFileCount || 0),
-    episodeCount: Number(item.statistics?.episodeCount || 0)
+    episodeCount: Number(item.statistics?.episodeCount || 0),
+    genres: (Array.isArray(item.genres) ? item.genres : []).slice(0, 5).map(g => String(g).slice(0, 30)),
+    runtime: Number(item.runtime) || 0,
+    path: String(item.path || "").slice(0, 400)
   };
 }
 
