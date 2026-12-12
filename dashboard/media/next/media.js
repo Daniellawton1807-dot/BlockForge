@@ -326,8 +326,9 @@
         const pick = el("button", "au-btn sm", "Choose files"); pick.type = "button"; pick.onclick = e => { e.stopPropagation(); window.MN.tools?.openImport({ ...i, label: String(i.name || "").replace(/[._]+/g, " ") }); };
         acts.append(go, pick);
       }
-      if (isBad) acts.append(ib("again", "Find another release", () => dlAct(i, "replace")));
-      acts.append(ib("trash", "Remove from the queue", () => { if (confirm("Remove this from the queue?")) dlAct(i, "remove"); }));
+      const inArr = i.serviceKey && i.queueId && !i.torrentHash && !i.nzoId;   // only Sonarr/Radarr know this one (the downloader no longer has a job for it)
+      if (isBad) acts.append(ib("again", "Find another release", async () => { if (inArr) { if (await fixQueue(i, "research")) render(); } else dlAct(i, "replace"); }));
+      acts.append(ib("trash", "Remove from the queue", async () => { if (!confirm("Remove this from the queue?")) return; if (inArr) { row.style.opacity = ".4"; if (await fixQueue(i, "remove")) render(); else row.style.opacity = ""; } else { await dlAct(i, "remove"); render(); } }));
       row.append(info, acts);
       const flow = el("div", "mn-flow" + (paused ? " pause" : i.lifecycle === "importing" ? " done" : "")), bar = el("i"); bar.style.width = (isBad ? 100 : Math.max(2, pct)) + "%"; if (isBad) bar.style.background = "var(--bad)", bar.style.animation = "none"; flow.append(bar); row.append(flow);
       const l = el("div", "mn-lib"); l.append(el("span", null, isBad ? "stuck" : "downloading"), el("b", null, isBad ? "needs you" : "→ your library")); row.append(l); river.append(row);
@@ -339,13 +340,13 @@
   // ---------- Needs you: swipe inbox ----------
   function save() { store.set("mn_dismiss", JSON.stringify(S.dismissed)); }
   async function fixQueue(n, fix) { const r = await api("/api/autopilot", { method: "POST", body: { action: "fix", fix, serviceKey: n.serviceKey, queueId: n.queueId } }); say(r.ok ? (r.data.message || "Done.") : (r.data?.error || "That didn't work."), r.ok ? "" : "error"); if (r.ok && S.autopilot?.lastRun?.needsYou) S.autopilot.lastRun.needsYou = S.autopilot.lastRun.needsYou.filter(x => !(x.serviceKey === n.serviceKey && x.queueId === n.queueId)); await loadDownloads(); return r.ok; }
-  const findAnother = async it => it.kind === "ap" ? (it.n.serviceKey && it.n.queueId ? fixQueue(it.n, "research") : (say("Open the full tools to fix this one."), false)) : (await dlAct(it.d, "replace"), true);
+  const findAnother = async it => { const q = it.kind === "ap" ? it.n : it.d; if (q && q.serviceKey && q.queueId && (it.kind === "ap" || !(q.torrentHash || q.nzoId))) return fixQueue(q, "research"); if (it.kind === "ap") { say("Open the full tools to fix this one."); return false; } await dlAct(it.d, "replace"); return true; };
   function inboxCard(it) {
     const wrap = el("div", "mn-sw"), hr = el("div", "hint r"), hl = el("div", "hint l"), card = el("div", "card");
     hr.append(el("span", null, "Find another release")); hl.append(el("span", null, "Not now"));
     card.append(el("b", null, it.title), el("div", "why", it.why)); if (it.sub) card.append(el("div", "sub", it.sub));
     const acts = el("div", "acts"); const f = el("button", "au-btn", "Find another"); f.type = "button"; f.onclick = async () => { f.disabled = true; if (await findAnother(it)) vanish(1); else f.disabled = false; };
-    const rm = el("button", "au-btn", "Remove"); rm.type = "button"; rm.onclick = async () => { if (!confirm("Remove this download?")) return; if (it.kind === "ap" && it.n.serviceKey && it.n.queueId) { if (await fixQueue(it.n, "remove")) vanish(1); } else if (it.kind === "dl") { await dlAct(it.d, "remove"); } };
+    const rm = el("button", "au-btn", "Remove"); rm.type = "button"; rm.onclick = async () => { if (!confirm("Remove this download?")) return; const q = it.kind === "ap" ? it.n : it.d; if (q && q.serviceKey && q.queueId && !(q.torrentHash || q.nzoId)) { if (await fixQueue(q, "remove")) vanish(1); } else if (it.kind === "dl") { await dlAct(it.d, "remove"); vanish(1); } };
     const later = el("button", "au-btn", "Not now"); later.type = "button"; later.onclick = () => vanish(-1);
     const qn = it.kind === "ap" ? it.n : it.d, canFix = qn && qn.downloadId && qn.serviceKey && qn.queueId;   // both kinds of card know which queue entry they are
     const fixImport = canFix ? Object.assign(el("button", "au-btn", "Choose files"), { type: "button", onclick: () => window.MN.tools?.openImport({ ...qn, label: it.title }) }) : null;
