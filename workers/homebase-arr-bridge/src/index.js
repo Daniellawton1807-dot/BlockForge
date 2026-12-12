@@ -12,7 +12,7 @@ const ALLOWED_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 const SAFE_PATHS = Object.freeze({
   arr: new RegExp("^api/v3/[A-Za-z0-9_./?=&%:+-]+$"),
   // tvbot's remote endpoints, the plain-English command endpoint and its poster proxy
-  tvbot: new RegExp("^(api/(status|foryou|locate|playhere|key|type|seek|volume|sleep|track|watchdata|sessions|feedback|discover|library|mumfilms|sharefilm|minecraft|minecraft/(?:mods|mod|modzip|upload|history|players|backups)|librarycheck)|cmd|img/[A-Za-z0-9]{1,64})(\\?[A-Za-z0-9_.=&%:+-]*)?$")
+  tvbot: new RegExp("^(api/(status|foryou|locate|playhere|key|type|seek|volume|sleep|track|activity|watchdata|sessions|feedback|discover|library|mumfilms|sharefilm|minecraft|minecraft/(?:mods|mod|modzip|upload|history|players|backups)|librarycheck)|cmd|img/[A-Za-z0-9]{1,64})(\\?[A-Za-z0-9_.=&%:+-]*)?$")
 });
 const AUTH_HEADERS = Object.freeze({ arr: "x-api-key", tvbot: "x-tv-token" });
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -61,6 +61,9 @@ async function autopilot(request, env, path) {
   if (path === "metrics" && request.method === "GET") {
     return new Response(await env.AUTOPILOT.get(METRICS_KEY) || '{"points":[]}', { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
   }
+  if (path === "metrics-daily" && request.method === "GET") {
+    return new Response(await env.AUTOPILOT.get(DAILY_KEY) || '{"days":[]}', { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+  }
   if (path === "verify" && request.method === "POST") {
     // Homebase asks whether a scheduled run's token is the one this Worker sent
     const given = new TextEncoder().encode(request.headers.get("x-autopilot-token") || "");
@@ -94,8 +97,28 @@ async function sampleMetrics(env) {
     try { points = JSON.parse(await env.AUTOPILOT.get(METRICS_KEY) || "{}").points || []; } catch {}
     points.push(point); if (points.length > METRICS_POINTS) points = points.slice(-METRICS_POINTS);
     await env.AUTOPILOT.put(METRICS_KEY, JSON.stringify({ points }));
+    await rollDaily(env, point, await uptimeSeconds(get));
     console.log("metrics sampled: " + points.length + " points");
   } catch (error) { console.log("metrics sample failed: " + error.message); }
+}
+
+// One line per day for the weekly report (peaks and averages of the same readings, kept 40 days), plus restarts seen (uptime going backwards).
+const DAILY_KEY = "metrics-daily", DAILY_DAYS = 40;
+async function uptimeSeconds(get) {
+  try {
+    const text = String(await get("uptime")), m = /(?:(\d+) days?, )?(\d+):(\d+):(\d+)/.exec(text);
+    return m ? ((Number(m[1]) || 0) * 86400 + Number(m[2]) * 3600 + Number(m[3]) * 60 + Number(m[4])) : null;
+  } catch { return null; }
+}
+async function rollDaily(env, point, uptime) {
+  let doc = {}; try { doc = JSON.parse(await env.AUTOPILOT.get(DAILY_KEY) || "{}"); } catch {}
+  const days = Array.isArray(doc.days) ? doc.days : [], day = new Date(point.t).toISOString().slice(0, 10);
+  let d = days.find(x => x.d === day);
+  if (!d) { d = { d: day, n: 0, cpuSum: 0, cpuMax: 0, memSum: 0, memMax: 0, downMax: 0, upMax: 0, boots: 0 }; days.push(d); }
+  d.n++; d.cpuSum += point.cpu; d.memSum += point.mem; d.cpuMax = Math.max(d.cpuMax, point.cpu); d.memMax = Math.max(d.memMax, point.mem);
+  d.downMax = Math.max(d.downMax, point.down || 0); d.upMax = Math.max(d.upMax, point.up || 0);
+  if (uptime != null && doc.lastUptime != null && uptime < doc.lastUptime) d.boots++;
+  await env.AUTOPILOT.put(DAILY_KEY, JSON.stringify({ days: days.slice(-DAILY_DAYS), lastUptime: uptime ?? doc.lastUptime ?? null }));
 }
 
 // Glances detail for the signed-in Home page (the Pages Function has already checked the sign-in): only these two readings.
@@ -109,7 +132,7 @@ async function glances(request, env, path) {
 }
 
 // Jarvis: the Pages Function has already checked the Homebase sign-in. Only this Worker holds JARVIS_TOKEN.
-const JARVIS_PATHS = new RegExp("^(state|events|today|brain|settings|control|pin|chat|confirm|stt|vision|tts|upkeep|throttle|twin|streamer/play|tts/[a-f0-9]{40}|img/[A-Za-z0-9]{1,64})$");
+const JARVIS_PATHS = new RegExp("^(state|events|today|brain|settings|control|pin|chat|confirm|stt|vision|tts|upkeep|throttle|twin|photos|streamer/play|tts/[a-f0-9]{40}|img/[A-Za-z0-9]{1,64})$");
 async function jarvis(request, env, path) {
   const method = request.method.toUpperCase();
   if (!["GET", "POST"].includes(method)) return json({ error: "Method not allowed." }, 405);

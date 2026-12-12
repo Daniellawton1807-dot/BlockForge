@@ -1,5 +1,5 @@
 /* Homebase Aurora: the Remote (preview at /remote/next/). Builds on /aurora.css. Components are prefixed rm-. */
-.rm-wrap { width: min(1500px, 100% - clamp(28px, 6vw, 120px)); margin: 0 auto; padding: 96px 0 100px; }
+.rm-wrap { width: min(2400px, 100% - clamp(32px, 6vw, 140px)); margin: 0 auto; padding: 96px 0 100px; }
 .rm-head h1 { margin: 0; font-size: clamp(40px, 6vw, 76px); letter-spacing: -.04em; line-height: 1; font-weight: 600; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .rm-head p { margin: 8px 0 0; color: var(--ink-3); }
 
