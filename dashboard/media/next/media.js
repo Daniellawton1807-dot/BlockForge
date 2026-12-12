@@ -510,7 +510,7 @@
     setInterval(() => { if (!document.hidden) loadAutopilot(); }, 60000);
   }
   document.addEventListener("visibilitychange", () => document.body.classList.toggle("still", document.hidden));
-  window.MN = { S, el, api, say, haptic, svg, plural, size, norm, store, TVS, TV_SUFFIX, pill, head, mountSheet, closeSheet: () => closeSheet(), tvMenu, playOn, playRef, section, note, render: () => render(), loadBasics, loadDownloads, loadAutopilot, openTitle, ib, canPlay, setView, clock, sheetOpen: () => Boolean(sheet), tools: null };
+  window.MN = { isUHD, S, el, api, say, haptic, svg, plural, size, norm, store, TVS, TV_SUFFIX, pill, head, mountSheet, closeSheet: () => closeSheet(), tvMenu, playOn, playRef, section, note, render: () => render(), loadBasics, loadDownloads, loadAutopilot, openTitle, ib, canPlay, setView, clock, sheetOpen: () => Boolean(sheet), tools: null };
   window.dispatchEvent(new Event("mn-ready"));
   gate({ message: "Sign in to see your library, downloads and what needs you.", onReady() { start(); } });
 })();

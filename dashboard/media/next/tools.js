@@ -272,7 +272,25 @@
     S.autopilot = r.data; haptic(10);
     say(on ? (r.data.settings?.rules?.watchlist === false ? "Saved, but that Autopilot rule is switched off." : `I'll send you a notification when ${w.title} is ready.`) : "Okay, no notification for that one."); return true;
   }
+  // ---------- a 1080p copy of a 4K film, made overnight on the server ----------
+  function twinButton(l, acts) {
+    const folder = String(l.path || "").replace(/\/+$/, "").split("/").pop();
+    if (!folder) return;
+    const b = btn("", "", null, "tv"), now = btn("Start now", "", null); now.hidden = true; let t = null, armed = 0;
+    const find = () => (t?.running?.folder === folder ? "run" : (t?.queue || []).some(j => j.folder === folder) ? "queued" : "none");
+    const paint = () => {
+      const st = find(); b.disabled = !t;
+      b.lastChild.textContent = !t ? "1080p copy…" : st === "run" ? `Making the 1080p copy… ${t.running.pct || 0}% (tap to cancel)` : st === "queued" ? "1080p copy waits for tonight (tap to remove)" : armed ? "Tap again: runs overnight, nothing is removed" : "Make a 1080p copy";
+      b.classList.toggle("pri", st !== "none"); now.hidden = st !== "queued";
+    };
+    const act = async (action, say1) => { const r = await api("/api/jarvis/twin", { method: "POST", body: { action, folder, title: l.title } }); if (!r.ok) { say(r.data?.error || "Couldn't do that.", "error"); return; } say(say1); const g = await api("/api/jarvis/twin"); if (g.ok) t = g.data; paint(); };
+    b.onclick = () => { const st = find(); if (st === "run") return act("remove", "Stopping the copy."); if (st === "queued") return act("remove", "Okay, no copy.");
+      if (!armed) { armed = setTimeout(() => { armed = 0; paint(); }, 6000); haptic(8); paint(); return; } clearTimeout(armed); armed = 0; act("add", "Queued. It runs overnight, one film at a time, at low priority."); };
+    now.onclick = () => act("now", "Starting it as soon as the server checks in (within 10 minutes).");
+    api("/api/jarvis/twin").then(g => { t = g.ok ? g.data : null; if (t) paint(); else b.remove(); }); paint(); acts.append(b, now);
+  }
   function sheetActions(l, acts) {
+    if (l.mediaType === "movie" && l.hasFile && M.isUHD?.(l)) twinButton(l, acts);
     const key = l.serviceKey + ":" + l.id;
     if (!M.canPlay(l)) {   // nothing to watch yet: offer the bell
       const on = () => (S.autopilot?.watch || []).some(w => w.key === key), b = btn("", "", null, "bell");

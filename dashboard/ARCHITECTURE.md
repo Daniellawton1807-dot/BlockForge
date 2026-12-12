@@ -186,3 +186,10 @@ responses (`page.route`), and screenshot each view at 1440×900 and 390×844 in 
 checking for console errors and horizontal overflow (`document.documentElement.scrollWidth > innerWidth`).
 
 **Screen Player and HEVC:** `jf.js` `can()` offers HEVC (incl. 10-bit) to Jellyfin only when the browser reports it can decode it, so Jellyfin can direct-play or remux it. Otherwise 4K HEVC is transcoded on the server CPU (the Skylake iGPU cannot hardware-decode 10-bit HEVC).
+
+**Media hub preview (`/media/next/`) back ends added 2026-12-12:**
+- *Tell me when it's ready*: `functions/_utils/watchlist.js` + Autopilot rule `watchlist`; list in KV state `watch`, edited with `POST /api/autopilot {action:"watch", op:"add"|"remove"}`; sends a push whose URL is `/media/next/#title/<serviceKey>/<id>` (change `HUB` when the hub replaces `/media/`).
+- *Deep links*: `#title/<serviceKey>/<id>` opens a title sheet.
+- *Play on Minecraft screen*: Play-on menus call `/api/jarvis/streamer/play` (Jarvis `streamer_play` tool; needs a Screen Player open).
+- *Slow downloads while someone streams*: `/api/jarvis/throttle` (Jarvis `app/throttle.py`, off by default).
+- *1080p copy of a 4K film*: `/api/jarvis/twin` (Jarvis `app/twin.py`; cron runs `jarvis/host/twin-worker.py` overnight, which runs an ffmpeg container). Code lives in `~/vault-claude/jarvis`, not this repo.
