@@ -4,11 +4,12 @@
 (() => {
   const { $, el, api, gate, errorText, store } = Hub;
   const NS = "http://www.w3.org/2000/svg";
-  const ICON = { play: "M8 5v14l11-7z", restart: "M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z", stop: "M6 6h12v12H6z", save: "M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7zm-5 16a3 3 0 1 1 0-6 3 3 0 0 1 0 6zM15 9H5V5h10z", copy: "M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11z", pencil: "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z", bell: "M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5c0-3.1-1.6-5.6-4.5-6.3V4a1.5 1.5 0 0 0-3 0v.7C7.6 5.4 6 7.9 6 11v5l-2 2v1h16v-1z", download: "M5 20h14v-2H5zM19 9h-4V3H9v6H5l7 7z", x: "M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z", msg: "M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z", clock: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 11h-5V7h2v4h3z" };
+  const ICON = { play: "M8 5v14l11-7z", restart: "M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z", stop: "M6 6h12v12H6z", save: "M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7zm-5 16a3 3 0 1 1 0-6 3 3 0 0 1 0 6zM15 9H5V5h10z", copy: "M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11z", pencil: "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z", bell: "M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5c0-3.1-1.6-5.6-4.5-6.3V4a1.5 1.5 0 0 0-3 0v.7C7.6 5.4 6 7.9 6 11v5l-2 2v1h16v-1z", download: "M5 20h14v-2H5zM19 9h-4V3H9v6H5l7 7z", x: "M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z", msg: "M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z", trash: "M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z", clock: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 11h-5V7h2v4h3z" };
   const svg = (n, cls = "i") => { const s = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", cls); p.setAttribute("d", ICON[n] || ""); s.append(p); return s; };
   const haptic = (ms = 8) => { try { navigator.vibrate?.(ms); } catch {} };
   let toastT; function say(text, tone) { let t = $("auToast"); if (!t) { t = el("div", "au-toast"); t.id = "auToast"; t.setAttribute("role", "status"); document.body.append(t); } t.textContent = text; t.style.borderColor = tone === "error" ? "var(--bad)" : ""; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 3400); }
 
+  function sayAct(text, label, fn) { let t = $("auToast"); if (!t) { t = el("div", "au-toast"); t.id = "auToast"; t.setAttribute("role", "status"); document.body.append(t); } t.replaceChildren(document.createTextNode(text + " ")); const b = el("button", "act", label); b.type = "button"; b.onclick = () => { t.classList.remove("on"); fn(); }; t.append(b); t.classList.add("on", "has-act"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on", "has-act"), 9000); }
   let S = null, owner = true, poll = null, busyUntil = 0, hist = null, people = null, backs = null, mods = null, lastLog = "", filter = "all", showAllMods = false;
   const gb = b => b ? (b / 1073741824).toFixed(1) + " GB" : "–";
   const mb = b => b >= 1073741824 ? (b / 1073741824).toFixed(1) + " GB" : b >= 1048576 ? (b / 1048576).toFixed(b >= 104857600 ? 0 : 1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
@@ -194,7 +195,9 @@
     if (since) { const r = btn("Reset", "ghost sm", null, () => { try { localStorage.removeItem(SYNC); } catch {} drawMods(); }); bar.append(r); }
     const rm = $("mxRemoved"); rm.hidden = !gone.length; rm.replaceChildren(); if (gone.length) { rm.append(el("b", null, `Taken off the server: delete ${gone.length > 1 ? "these" : "this"} from your mods folder`)); const ul = el("ul"); for (const g of gone) ul.append(el("li", null, `${g.name} (removed ${ago(g.at)})`)); rm.append(ul); }
     const q = $("mxModSearch").value.trim().toLowerCase(), list = q ? mods.mods.filter(m => m.name.toLowerCase().includes(q)) : mods.mods, box = $("mxModList"); box.replaceChildren();
-    const row = (m, isNew) => { const li = el("div", "mod"), info = el("div", "info"), nm = el("div", "nm"); if (isNew) nm.append(el("span", "tag", "NEW")); nm.append(document.createTextNode(pretty(m.name))); nm.title = m.name; info.append(nm, el("small", null, `Added ${ago(m.added)} · ${mb(m.size)}`)); const a = dl("", "ghost sm", fileUrl("mod?id=" + m.id)); a.setAttribute("aria-label", "Download " + m.name); li.append(info, a); return li; };
+    const row = (m, isNew) => { const li = el("div", "mod"), info = el("div", "info"), nm = el("div", "nm"); if (isNew) nm.append(el("span", "tag", "NEW")); nm.append(document.createTextNode(pretty(m.name))); nm.title = m.name; info.append(nm, el("small", null, `Added ${ago(m.added)} · ${mb(m.size)}`)); const a = dl("", "ghost sm", fileUrl("mod?id=" + m.id)); a.setAttribute("aria-label", "Download " + m.name); li.append(info, a);
+      if (owner) { const x = confirmBtn("", "ghost sm danger", "trash", () => "Remove?", () => removeMod(m)); x.setAttribute("aria-label", "Take " + m.name + " off the server"); li.append(x); }
+      return li; };
     if (!q) { const recent = list.filter(m => m.added > Date.now() / 1000 - 14 * 86400); if (recent.length) { box.append(el("h4", null, "Added in the last 2 weeks")); recent.slice(0, 12).forEach(m => box.append(row(m, m.added > base))); } }
     const rest = q ? list : list.filter(m => m.added <= Date.now() / 1000 - 14 * 86400), shown = q || showAllMods ? rest : rest.slice(0, 8);
     if (rest.length) { box.append(el("h4", null, q ? "Matches" : "All mods")); shown.forEach(m => box.append(row(m, false))); }
@@ -203,6 +206,12 @@
   }
   $("mxModMore").onclick = () => { showAllMods = !showAllMods; drawMods(); }; $("mxModSearch").addEventListener("input", drawMods);
 
+  async function removeMod(m) {
+    const r = await api("/api/tv/api/minecraft/delmod", { method: "POST", body: { id: m.id } });
+    if (!r.ok) { say(errorText(r, "Couldn't take that mod off."), "error"); return; }
+    haptic(10); sayAct(pretty(m.name) + " is off the server. It stops loading at the next restart.", "Undo", async () => { const u = await api("/api/tv/api/minecraft/restoremod", { method: "POST", body: { name: m.name } }); say(u.ok ? "Put back." : errorText(u, "Couldn't put it back."), u.ok ? "" : "error"); loadMods(); });
+    loadMods();
+  }
   function sendMod(file, replace, row) { return new Promise(done => { const x = new XMLHttpRequest(), bar = row.querySelector("i"), st = row.querySelector(".st"); x.open("POST", "/api/tv/api/minecraft/upload" + (replace ? "?replace=1" : "")); x.setRequestHeader("X-Mod-Name", encodeURIComponent(file.name));
     x.upload.onprogress = e => { if (e.lengthComputable) { bar.style.width = Math.round(e.loaded / e.total * 100) + "%"; st.textContent = Math.round(e.loaded / e.total * 100) + "%"; } };
     x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch {} done({ status: x.status, data: d }); }; x.onerror = () => done({ status: 0, data: { error: "The upload was interrupted." } }); x.send(file); }); }

@@ -6,7 +6,7 @@ import { mcFull } from "../../_utils/mc-users.js";
 const ARR_BRIDGE_BINDING = "ARR_BRIDGE";
 const ROUTES = {
   GET: new Set(["api/status", "api/volume", "api/foryou", "api/locate", "api/minecraft", "api/minecraft/mods", "api/minecraft/mod", "api/minecraft/modzip", "api/minecraft/history", "api/minecraft/players", "api/minecraft/backups", "api/sessions", "api/feedback", "api/librarycheck", "api/library", "api/discover", "api/watchdata", "img"]),
-  POST: new Set(["api/key", "api/type", "api/seek", "api/sleep", "api/volume", "api/track", "api/playhere", "api/minecraft", "api/minecraft/upload", "api/feedback", "cmd"])
+  POST: new Set(["api/key", "api/type", "api/seek", "api/sleep", "api/volume", "api/track", "api/playhere", "api/minecraft", "api/minecraft/upload", "api/minecraft/delmod", "api/minecraft/restoremod", "api/feedback", "cmd"])
 };
 
 // A mod file from the Minecraft page, streamed through to tvbot (which checks it and puts it in the server's mods folder)
@@ -34,7 +34,7 @@ async function uploadMod(request, env, who) {
 
 const MINECRAFT_ONLY = {
   GET: new Set(["api/minecraft", "api/minecraft/mods", "api/minecraft/mod", "api/minecraft/modzip", "api/minecraft/history", "api/minecraft/players", "api/minecraft/backups"]),
-  POST: new Set(["api/minecraft", "api/minecraft/upload"])
+  POST: new Set(["api/minecraft", "api/minecraft/upload", "api/minecraft/delmod", "api/minecraft/restoremod"])
 };
 
 export async function onRequest({ request, env, params }) {
@@ -50,6 +50,7 @@ export async function onRequest({ request, env, params }) {
   if (!owner && !friend) {
     return json({ code: "login_required", error: "Sign in to use the remote." }, 401);
   }
+  if (friend && !mcFull(friend.user) && /^api\/minecraft\/(delmod|restoremod)$/.test(route)) return json({ code: "owner_only", error: "Only Daniel can do that." }, 403);   // taking mods off the server
   if (method === "POST" && route === "api/minecraft/upload") return uploadMod(request, env, owner ? "Daniel" : friend.user);
   if (!ROUTES[method].has(route) || (route === "img" && !/^img\/[A-Za-z0-9]{1,64}$/.test(path))) {
     return json({ code: "not_found", error: "That remote action is not available." }, 404);

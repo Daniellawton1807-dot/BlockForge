@@ -58,3 +58,5 @@
 @media (max-width: 1000px) { .mx-vitals { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mx-cols { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .pc .au-btn.sm { padding: 0 10px; } .vital .v { font-size: 20px; } .mx-wrap { padding-top: 84px; } .mx-card { padding: 18px; border-radius: 22px; } .mx-log { height: 280px; } .ln { grid-template-columns: 52px 1fr; } .week .pw { grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-areas: "f t h" "f b s"; } .up { grid-template-columns: minmax(0, 1fr) 70px 70px; } .vital .v { font-size: 22px; } }
 @media (prefers-reduced-motion: reduce) { .state.on i, .state.busy i { animation: none; } .ring .fg { transition: none; } }
+#mxModList .mod .au-btn.sm { flex: none; } #mxModList .mod .au-btn.danger.armed { padding: 0 14px; }
+.au-toast.has-act { pointer-events: auto; display: flex; align-items: center; gap: 12px; } .au-toast .act { all: unset; cursor: pointer; font-weight: 600; color: hsl(var(--h2) 100% 75%); padding: 2px 6px; border-radius: 8px; } .au-toast .act:hover { background: rgba(255, 255, 255, .1); }
