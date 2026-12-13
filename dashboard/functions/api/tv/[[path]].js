@@ -1,4 +1,5 @@
 import { json, loginConfigured, mcSession, readJsonBody, validRequestOrigin, validSession } from "../../_utils/downloads-auth.js";
+import { mcFull } from "../../_utils/mc-users.js";
 
 // The TV remote, through the private bridge to tvbot on the server. The bot token stays in
 // the protected TVBOT_TOKEN Pages secret; the browser only ever sees this same-origin route.
@@ -64,8 +65,8 @@ export async function onRequest({ request, env, params }) {
     if (!/^application\/json(?:;|$)/i.test(request.headers.get("content-type") || "")) return json({ code: "invalid_content_type", error: "Expected a JSON request." }, 415);
     try { body = JSON.stringify(await readJsonBody(request, 4096)); }
     catch { return json({ code: "invalid_request", error: "Could not read the remote action." }, 400); }
-    // a Minecraft-only friend may switch the server on, nothing else (no stop, restart, console, messages or kicks)
-    if (friend && route === "api/minecraft" && JSON.parse(body).action !== "start") return json({ code: "owner_only", error: "Only Daniel can do that." }, 403);
+    // a Minecraft-only friend may switch the server on, nothing else (no stop, restart, console, messages or kicks), unless named in _utils/mc-users.js
+    if (friend && !mcFull(friend.user) && route === "api/minecraft" && JSON.parse(body).action !== "start") return json({ code: "owner_only", error: "Only Daniel can do that." }, 403);
   }
 
   const query = new URL(request.url).search;

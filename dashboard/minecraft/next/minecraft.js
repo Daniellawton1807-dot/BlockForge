@@ -222,14 +222,15 @@
   drop.addEventListener("drop", e => addMods(e.dataTransfer.files)); ["dragover", "drop"].forEach(n => window.addEventListener(n, e => { if (!drop.contains(e.target)) e.preventDefault(); }));
 
   // ---------- friends see a read-mostly page ----------
-  function friendMode(who) {
-    owner = false; document.body.classList.add("friend"); $("mxConsoleCard").hidden = true; $("mxBackCard").hidden = true; buildQuick();
+  function friendMode(who, full) {
+    // a friend with full rights keeps every control on this page (still only this page); everyone else gets the read-mostly version
+    if (!full) { owner = false; document.body.classList.add("friend"); $("mxConsoleCard").hidden = true; $("mxBackCard").hidden = true; buildQuick(); }
     for (const a of document.querySelectorAll(".au-nav nav a, .au-tabs a")) if (!/minecraft/.test(a.getAttribute("href"))) a.hidden = true;
-    const logo = document.querySelector(".au-logo"); if (logo) logo.href = "/minecraft/"; $("mxWho").textContent = who ? "Signed in as " + who + "." : "Your game server.";
+    const logo = document.querySelector(".au-logo"); if (logo) logo.href = "/minecraft/"; $("mxWho").textContent = who ? "Signed in as " + who + (full ? " (full access to this page)." : ".") : "Your game server.";
   }
   buildQuick();
   gate({ message: "Sign in to manage the Minecraft server.", urls: { login: "/api/mc/login", logout: "/api/mc/logout", session: "/api/mc/session" }, onReady(s) {
-    if (s && s.role === "minecraft") friendMode(s.user);
+    if (s && s.role === "minecraft") friendMode(s.user, s.full);
     refresh(); loadMods(); loadExtras(); clearInterval(poll); let n = 0;
     poll = setInterval(() => { if (document.hidden) return; refresh(); if (++n % 6 === 0) loadExtras(); if (n % 60 === 0) loadMods(); }, 5000);
   } });
