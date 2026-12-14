@@ -9,13 +9,14 @@ function numeric(value, fallback = 0) {
   return Number.isFinite(result) ? result : fallback;
 }
 function normalizeRelease(release, episodeId) {
+  const isMovie = episodeId == null;
   const episodeIds = Array.isArray(release.episodeIds) ? release.episodeIds.map(Number) : [];
   const singleEpisodeId = Number(release.episodeId);
-  if (episodeIds.length && !episodeIds.includes(episodeId)) return null;
-  if (!episodeIds.length && Number.isSafeInteger(singleEpisodeId) && singleEpisodeId > 0 && singleEpisodeId !== episodeId) return null;
+  if (!isMovie && episodeIds.length && !episodeIds.includes(episodeId)) return null;
+  if (!isMovie && !episodeIds.length && Number.isSafeInteger(singleEpisodeId) && singleEpisodeId > 0 && singleEpisodeId !== episodeId) return null;
   const quality = release.quality?.quality?.name || release.quality?.name || "";
   const protocol = release.protocol?.name || release.protocol || "";
-  const type = release.fullSeason ? "Season pack" : episodeIds.length > 1 ? "Multi-episode" : "Single episode";
+  const type = isMovie ? "Film" : release.fullSeason ? "Season pack" : episodeIds.length > 1 ? "Multi-episode" : "Single episode";
   return {
     guid: text(release.guid, 700),
     indexerId: Number(release.indexerId) || 0,
@@ -55,6 +56,11 @@ function episodeSummary(series, episode) {
 }
 function parseIds(params) {
   const service = arrService(String(params.get("serviceKey") || ""));
+  if (service && service.type === "movie") {   // a film: Radarr keeps one entry per film, no episodes
+    const movieId = Number(params.get("movieId"));
+    if (!Number.isSafeInteger(movieId) || movieId <= 0) return { error: json({ code: "invalid_request", error: "Select a valid Radarr film." }, 400) };
+    return { service, movieId };
+  }
   const seriesId = Number(params.get("seriesId"));
   const episodeId = Number(params.get("episodeId"));
   if (!service || service.type !== "tv" || !Number.isSafeInteger(seriesId) || seriesId <= 0 || !Number.isSafeInteger(episodeId) || episodeId <= 0) {
@@ -79,23 +85,34 @@ export async function onRequest({ request, env }) {
     params = new URLSearchParams({
       serviceKey: String(selection?.serviceKey || ""),
       seriesId: String(selection?.seriesId || ""),
-      episodeId: String(selection?.episodeId || "")
+      episodeId: String(selection?.episodeId || ""),
+      movieId: String(selection?.movieId || "")
     });
   }
   const parsed = parseIds(params);
   if (parsed.error) return parsed.error;
-  const { service, seriesId, episodeId } = parsed;
+  const { service, seriesId, episodeId, movieId } = parsed;
   const status = arrServiceStatus(env, service);
   if (!status.configured) return json({ code: status.code, error: status.message }, 503);
 
   try {
-    const found = await getSeriesAndEpisode(env, service, seriesId, episodeId);
-    if (!found) return json({ code: "not_found", error: "That episode is no longer in the selected Sonarr series." }, 404);
-    const episode = episodeSummary(found.series, found.episode);
-    const upstream = await arrCall(env, service, "api/v3/release?episodeId=" + episodeId);
+    let episode, upstream, relevant;
+    if (movieId) {
+      const movie = await arrCall(env, service, "api/v3/movie/" + movieId);
+      if (!movie || Number(movie.id) !== movieId) return json({ code: "not_found", error: "That film is no longer in Radarr." }, 404);
+      episode = { code: "", title: text(movie.title || "Film", 180), seriesTitle: text(movie.title || "Film", 180) };
+      upstream = await arrCall(env, service, "api/v3/release?movieId=" + movieId);
+      relevant = release => normalizeRelease(release, null);
+    } else {
+      const found = await getSeriesAndEpisode(env, service, seriesId, episodeId);
+      if (!found) return json({ code: "not_found", error: "That episode is no longer in the selected Sonarr series." }, 404);
+      episode = episodeSummary(found.series, found.episode);
+      upstream = await arrCall(env, service, "api/v3/release?episodeId=" + episodeId);
+      relevant = release => normalizeRelease(release, episodeId);
+    }
     const source = Array.isArray(upstream) ? upstream : [];
     if (request.method === "GET") {
-      const releases = source.slice(0, 300).map(release => normalizeRelease(release, episodeId)).filter(Boolean);
+      const releases = source.slice(0, 300).map(relevant).filter(Boolean);
       return json({ episode, releases });
     }
 

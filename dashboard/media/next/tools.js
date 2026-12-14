@@ -77,20 +77,21 @@
 
   // ---------- choose a release by hand ----------
   async function openReleases(d, l, e) {
+    l = l || d; const film = !e;   // a film has no episodes: Radarr lists its releases straight off the film
     let body;
-    mountSheet(null, panel => { ({ body } = head(panel, { backdrop: d.fanartUrl, poster: d.posterUrl, kicker: code(e.seasonNumber, e.episodeNumber) + " · choose a release", title: e.title || d.title, pills: [pill(d.title)] }));
+    mountSheet(null, panel => { ({ body } = head(panel, { backdrop: d.fanartUrl, poster: d.posterUrl, kicker: film ? "Choose a release" : code(e.seasonNumber, e.episodeNumber) + " · choose a release", title: film ? d.title : e.title || d.title, pills: film ? [] : [pill(d.title)] }));
       const back = btn("Back to " + d.title, "", () => M.openTitle(l, null), "chevL"); body.append(back, el("p", "cnt", "Searching your indexers…")); });
-    const r = await api(`/api/media/releases?serviceKey=${encodeURIComponent(d.serviceKey)}&seriesId=${d.id}&episodeId=${e.id}`);
+    const r = await api(`/api/media/releases?serviceKey=${encodeURIComponent(d.serviceKey)}&` + (film ? `movieId=${d.id}` : `seriesId=${d.id}&episodeId=${e.id}`));
     if (!body.isConnected) return; body.querySelector(".cnt")?.remove();
     if (!r.ok) { body.append(note("Couldn't search for releases", r.data?.error || "The indexers didn't answer.")); return; }
     const rel = (r.data.releases || []).sort((a, b) => (b.approved - a.approved) || ((b.score || 0) - (a.score || 0)) || ((b.seeders || 0) - (a.seeders || 0))), good = rel.filter(x => !x.rejected), bad = rel.filter(x => x.rejected);
-    if (!rel.length) { body.append(note("No releases found", "Nothing on your indexers matches this episode yet.")); return; }
+    if (!rel.length) { body.append(note("No releases found", film ? "Nothing on your indexers matches this film yet." : "Nothing on your indexers matches this episode yet.")); return; }
     body.append(sub(good.length ? "Best matches first" : "None pass your quality rules", el("span", null, plural(rel.length, "release"))));
     const row = x => {
       const it = el("div", "mn-rel" + (x.rejected ? " bad" : "")), info = el("div"), p = el("div", "mn-pills");
       [x.quality && pill(x.quality, x.approved ? "good" : ""), x.size && pill(size(x.size)), x.protocol === "torrent" && x.seeders != null ? pill(x.seeders + " seeders") : x.protocol && pill(x.protocol), x.indexer && pill(x.indexer), x.publishDate && pill(when(x.publishDate, { day: "numeric", month: "short" }))].filter(Boolean).forEach(y => p.append(y));
       info.append(el("div", "nm", x.title), p); if (x.rejected && x.rejections?.length) info.append(el("div", "why", x.rejections.join(" · ")));
-      const g = btn("Grab", x.approved ? "pri" : "", async () => { g.disabled = true; g.textContent = "Grabbing…"; const r2 = await api("/api/media/releases", { method: "POST", body: { serviceKey: d.serviceKey, seriesId: d.id, episodeId: e.id, guid: x.guid, title: x.title, indexerId: x.indexerId } });
+      const g = btn("Grab", x.approved ? "pri" : "", async () => { g.disabled = true; g.textContent = "Grabbing…"; const r2 = await api("/api/media/releases", { method: "POST", body: { serviceKey: d.serviceKey, ...(film ? { movieId: d.id } : { seriesId: d.id, episodeId: e.id }), guid: x.guid, title: x.title, indexerId: x.indexerId } });
         if (!r2.ok) { say(r2.data?.error || "Couldn't grab that release.", "error"); g.disabled = false; g.textContent = "Grab"; return; } say("Sent to the downloader."); closeSheet(); M.setView("downloads"); setTimeout(M.loadDownloads, 1500); });
       it.append(info, g); return it;
     };
@@ -290,6 +291,7 @@
     api("/api/jarvis/twin").then(g => { t = g.ok ? g.data : null; if (t) paint(); else b.remove(); }); paint(); acts.append(b, now);
   }
   function sheetActions(l, acts) {
+    if (l.mediaType === "movie") acts.append(btn(l.hasFile || l.sizeOnDisk ? "Find another version" : "Choose a release", "", () => openReleases(l, l, null), "list"));
     if (l.mediaType === "movie" && l.hasFile && M.isUHD?.(l)) twinButton(l, acts);
     const key = l.serviceKey + ":" + l.id;
     if (!M.canPlay(l)) {   // nothing to watch yet: offer the bell
@@ -299,5 +301,5 @@
     }
   }
 
-  M.tools = { sheetActions, watch, details, openImport, markPick, openMarks, drawAutopilot, needsExtras, loadStorage, loadChecks, selBar };
+  M.tools = { openReleases, sheetActions, watch, details, openImport, markPick, openMarks, drawAutopilot, needsExtras, loadStorage, loadChecks, selBar };
 })();

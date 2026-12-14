@@ -466,17 +466,25 @@
       const fillF = () => { fields.replaceChildren(); const s = svc(pick.serviceKey); if (choices.length > 1) fields.append(sel(tv ? "Sonarr" : "Radarr", choices.map(c => [c.key, c.name]), pick.serviceKey, v => { pick.serviceKey = v; defaults(v); fillF(); }));
         fields.append(sel("Folder", (s.rootFolders || []).map(f => [f.path, f.path + (f.freeSpace ? " · " + size(f.freeSpace) + " free" : "")]), pick.rootFolderPath, v => { pick.rootFolderPath = v; }), sel("Quality", (s.qualityProfiles || []).map(q => [q.id, q.name]), pick.qualityProfileId, v => { pick.qualityProfileId = Number(v); })); };
       fillF(); body.append(more);
-      go.type = "button"; go.onclick = async () => {
-        go.disabled = true; go.textContent = "Adding…";
-        const r = await api("/api/media/add", { method: "POST", body: { serviceKey: pick.serviceKey, mediaType: item.mediaType, tmdbId: item.tmdbId || 0, tvdbId: item.tvdbId || 0, rootFolderPath: pick.rootFolderPath, qualityProfileId: pick.qualityProfileId, monitored: true, searchOnAdd: pick.monitorType !== "none", monitorType: pick.monitorType, seasonFolder: true } });
+      go.type = "button";
+      const submit = async (manual, btnEl) => {
+        const label0 = btnEl.textContent; btnEl.disabled = true; btnEl.textContent = "Adding…";
+        const r = await api("/api/media/add", { method: "POST", body: { serviceKey: pick.serviceKey, mediaType: item.mediaType, tmdbId: item.tmdbId || 0, tvdbId: item.tvdbId || 0, rootFolderPath: pick.rootFolderPath, qualityProfileId: pick.qualityProfileId, monitored: true, searchOnAdd: pick.monitorType !== "none" && !manual, monitorType: pick.monitorType, seasonFolder: true } });
         const already = r.status === 409 && r.data.code === "already_in_library";
-        if (!r.ok && !already) { say(r.data?.error || "That request didn't go through.", "error"); go.disabled = false; go.textContent = "Try again"; return; }
+        if (!r.ok && !already) { say(r.data?.error || "That request didn't go through.", "error"); btnEl.disabled = false; btnEl.textContent = label0; return; }
         haptic(12); const newId = r.data?.item?.id || r.data?.itemId;
+        if (manual && newId) {   // "choose the release myself": added without a search, now pick the exact file
+          S.forYou = S.forYou.filter(f => Number(f.tmdb) !== Number(item.tmdbId)); await loadBasics(); closeSheet(); render();
+          const lib = S.library.find(x => x.serviceKey === pick.serviceKey && Number(x.id) === Number(newId)) || { serviceKey: pick.serviceKey, id: newId, title: item.title, mediaType: item.mediaType, posterUrl: item.posterUrl, fanartUrl: item.fanartUrl };
+          window.MN.tools?.openReleases(lib); return;
+        }
         if (already || !newId) say(already ? "That's already in your library." : "Requested. It'll show up in Downloads.");
         else sayAct("Requested. It'll show up in Downloads.", "Tell me when it's ready", () => window.MN.tools?.watch({ serviceKey: pick.serviceKey, id: newId, title: item.title, mediaType: item.mediaType }, true));
         S.forYou = S.forYou.filter(f => Number(f.tmdb) !== Number(item.tmdbId)); await loadBasics(); closeSheet(); render();
       };
-      const acts = el("div", "mn-acts"); acts.append(go);
+      go.onclick = () => submit(false, go);
+      const choose = tv ? null : Object.assign(el("button", "au-btn", "Request and choose the release"), { type: "button", onclick: () => submit(true, choose) });
+      const acts = el("div", "mn-acts"); acts.append(go); if (choose) acts.append(choose);
       if (item.fromForYou) for (const [a, t] of [["watched", "Already watched"], ["hide", "Don't recommend again"]]) { const b = el("button", "au-btn", t); b.type = "button"; b.onclick = () => window.MN.tools?.markPick(item, a, () => closeSheet()); acts.append(b); }
       body.append(acts);
     });
