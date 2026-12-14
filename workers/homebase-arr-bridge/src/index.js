@@ -62,7 +62,9 @@ async function autopilot(request, env, path) {
     return new Response(await env.AUTOPILOT.get(METRICS_KEY) || '{"points":[]}', { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
   }
   if (path === "metrics-daily" && request.method === "GET") {
-    return new Response(await env.AUTOPILOT.get(DAILY_KEY) || '{"days":[]}', { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+    let doc = {}; try { doc = JSON.parse(await env.AUTOPILOT.get(METRICS_KEY) || "{}"); } catch {}
+    const body = Array.isArray(doc.days) ? JSON.stringify({ days: doc.days }) : (await env.AUTOPILOT.get(DAILY_KEY) || '{"days":[]}');
+    return new Response(body, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
   }
   if (path === "verify" && request.method === "POST") {
     // Homebase asks whether a scheduled run's token is the one this Worker sent
@@ -96,11 +98,13 @@ async function sampleMetrics(env) {
     const top = (Array.isArray(cont) ? cont : []).map(c => ({ n: String(c.name || "").slice(0, 60), c: Math.round(((c.cpu && c.cpu.total) ?? c.cpu_percent ?? 0) * 10) / 10, m: Math.round(Number(c.memory_usage || (c.memory && c.memory.usage) || 0)) }))
       .sort((a, b) => b.c - a.c).slice(0, 3);
     const point = { t: Date.now(), cpu: Math.round(Number(cpu.total) * 10) / 10, mem: Math.round(Number(mem.percent) * 10) / 10, down: Math.round(eth.bytes_recv_rate_per_sec || 0), up: Math.round(eth.bytes_sent_rate_per_sec || 0), top };
-    let points = [];
-    try { points = JSON.parse(await env.AUTOPILOT.get(METRICS_KEY) || "{}").points || []; } catch {}
+    // one document, one write per sample (the free plan allows 1,000 KV writes a day): the 24 h of points and the per-day rollups together
+    let doc = {}; try { doc = JSON.parse(await env.AUTOPILOT.get(METRICS_KEY) || "{}"); } catch {}
+    if (!Array.isArray(doc.days)) { try { const old = JSON.parse(await env.AUTOPILOT.get(DAILY_KEY) || "{}"); doc.days = old.days || []; doc.lastUptime = old.lastUptime ?? null; } catch { doc.days = []; } }   // adopt the earlier separate key once
+    let points = Array.isArray(doc.points) ? doc.points : [];
     points.push(point); if (points.length > METRICS_POINTS) points = points.slice(-METRICS_POINTS);
-    await env.AUTOPILOT.put(METRICS_KEY, JSON.stringify({ points }));
-    await rollDaily(env, point, await uptimeSeconds(get));
+    rollDaily(doc, point, await uptimeSeconds(get));
+    await env.AUTOPILOT.put(METRICS_KEY, JSON.stringify({ points, days: doc.days, lastUptime: doc.lastUptime }));
     console.log("metrics sampled: " + points.length + " points, down " + point.down + " B/s, up " + point.up + " B/s");
   } catch (error) { console.log("metrics sample failed: " + error.message); }
 }
@@ -113,15 +117,14 @@ async function uptimeSeconds(get) {
     return m ? ((Number(m[1]) || 0) * 86400 + Number(m[2]) * 3600 + Number(m[3]) * 60 + Number(m[4])) : null;
   } catch { return null; }
 }
-async function rollDaily(env, point, uptime) {
-  let doc = {}; try { doc = JSON.parse(await env.AUTOPILOT.get(DAILY_KEY) || "{}"); } catch {}
-  const days = Array.isArray(doc.days) ? doc.days : [], day = new Date(point.t).toISOString().slice(0, 10);
+function rollDaily(doc, point, uptime) {
+  const days = doc.days, day = new Date(point.t).toISOString().slice(0, 10);
   let d = days.find(x => x.d === day);
   if (!d) { d = { d: day, n: 0, cpuSum: 0, cpuMax: 0, memSum: 0, memMax: 0, downMax: 0, upMax: 0, boots: 0 }; days.push(d); }
   d.n++; d.cpuSum += point.cpu; d.memSum += point.mem; d.cpuMax = Math.max(d.cpuMax, point.cpu); d.memMax = Math.max(d.memMax, point.mem);
   d.downMax = Math.max(d.downMax, point.down || 0); d.upMax = Math.max(d.upMax, point.up || 0);
   if (uptime != null && doc.lastUptime != null && uptime < doc.lastUptime) d.boots++;
-  await env.AUTOPILOT.put(DAILY_KEY, JSON.stringify({ days: days.slice(-DAILY_DAYS), lastUptime: uptime ?? doc.lastUptime ?? null }));
+  doc.days = days.slice(-DAILY_DAYS); doc.lastUptime = uptime ?? doc.lastUptime ?? null;
 }
 
 // Glances detail for the signed-in Home page (the Pages Function has already checked the sign-in): only these two readings.
