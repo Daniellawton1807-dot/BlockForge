@@ -68,7 +68,7 @@
       const state = h?.state || (h ? h.up ? "online" : "unreachable" : "checking");
       if (h) { checked++; if (h.up) up++; }
       if (q && !(s.name + " " + (s.desc || "")).toLowerCase().includes(q)) continue;
-      const a = el("a", "ov-app"); a.href = s.url || "#"; a.target = "_blank"; a.rel = "noopener";
+      const a = el("a", "ov-app"); a.href = s.url || "#"; a.target = "_blank"; a.rel = "noopener noreferrer";
       const ic = el("span", "ov-app-ic", s.icon || s.name[0]); ic.style.background = TONES[s.tone] || "var(--accent)";
       const txt = el("span", "ov-app-txt"); txt.append(el("b", null, s.name), el("small", null, (s.desc || "").replace(/ — URL to be added/, "")));
       const tone = ["unreachable", "auth_failed", "not_configured"].includes(state) ? "down" : state === "degraded" ? "paused" : ["online", "login_required", "redirected"].includes(state) ? "up" : local ? "local" : "";

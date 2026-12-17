@@ -345,7 +345,7 @@
     for (const s of cfg.services || []) {
       const h = S.health[s.name], local = !h && /^http:\/\/(192\.168|10\.|localhost)/.test(s.url || "");
       if (h) { checked++; if (h.up) up++; }
-      const a = link(s.url || "#", "au-app"); a.target = "_blank"; a.rel = "noopener"; a.title = (s.desc || s.name) + (h ? (h.up ? " · online" : " · not answering") : local ? " · home network only" : "");
+      const a = link(s.url || "#", "au-app"); a.target = "_blank"; a.rel = "noopener noreferrer"; a.title = (s.desc || s.name) + (h ? (h.up ? " · online" : " · not answering") : local ? " · home network only" : "");
       const ic = el("div", "ic", s.icon || s.name[0]), t = TONES[s.tone] || ["#c4b5ff", "#7c5cff"]; ic.style.background = `linear-gradient(135deg, ${t[0]}, ${t[1]})`;
       const st = el("i", "st " + (h ? (h.up ? (h.state === "degraded" ? "paused" : "up") : "down") : ""));
       a.append(ic, el("span", null, s.name), st); box.append(a);
@@ -427,7 +427,7 @@
     pal = el("div", "au-pal"); const box = el("div"), inp = el("input"), list = el("ul"); inp.placeholder = "Jump to a page or an app…"; inp.setAttribute("aria-label", "Jump to"); inp.autocomplete = "off";
     box.append(inp, list); pal.append(box); document.body.append(pal);
     let shown = [], sel = 0;
-    const go = it => { if (!it) return; close(); if (it.ext) window.open(it.h, "_blank", "noopener"); else location.href = it.h; };
+    const go = it => { if (!it) return; close(); if (it.ext) window.open(it.h, "_blank", "noopener,noreferrer"); else location.href = it.h; };
     const draw = () => {
       const q = inp.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
       shown = items.filter(i => q.every(w => i.t.toLowerCase().includes(w))).sort((a, b) => (b.t.toLowerCase().startsWith(q[0] || "") ? 1 : 0) - (a.t.toLowerCase().startsWith(q[0] || "") ? 1 : 0)).slice(0, 9);

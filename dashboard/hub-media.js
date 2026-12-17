@@ -661,7 +661,7 @@
           if (item.downloadId) acts.append(button("Fix import", "small primary", () => openImport({ ...item, label: item.title }), "list"));
           acts.append(...queueFixButtons(item.serviceKey, item.queueId));
         } else if (item.service === "qBittorrent") {
-          const open = el("a", "hub-btn small", "Open qBittorrent"); open.href = "https://qb.danielvault.uk"; open.target = "_blank"; open.rel = "noopener"; acts.append(open);
+          const open = el("a", "hub-btn small", "Open qBittorrent"); open.href = "https://qb.danielvault.uk"; open.target = "_blank"; open.rel = "noopener noreferrer"; acts.append(open);
         } else acts.append(button("Open Autopilot", "small", () => setView("autopilot"), "chevR"));
         ic.append(icon("info")); row.append(ic, info, acts); list.append(row);
       }
