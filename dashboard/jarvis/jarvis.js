@@ -170,7 +170,7 @@
     }
   }
   /* History (Daniel, 2026-11-06): the last answers, each one tappable to bring back, so nothing's lost when it's closed */
-  const SCENE_NAMES = { weather: "WEATHER", report: "REPORT", media: "PLAYING", options: "CHOICES", table: "TABLE", sections: "EXPLAINED", suggestions: "IDEAS", error: "PROBLEM", web: "WEB", race: "F1", route: "MAP", flights: "FLIGHTS" };
+  const SCENE_NAMES = { files: "FILES", weather: "WEATHER", report: "REPORT", media: "PLAYING", options: "CHOICES", table: "TABLE", sections: "EXPLAINED", suggestions: "IDEAS", error: "PROBLEM", web: "WEB", race: "F1", route: "MAP", flights: "FLIGHTS" };
   let history = [], lastSaid = "", pendingReplyDisplay = null;
   try { history = JSON.parse(sessionStorage.getItem("jarvis.history") || "[]"); } catch { history = []; }
   function remember(r) {
@@ -505,7 +505,7 @@
 
   /* Scenes. Each reply says what it wants shown, and the whole page rearranges for it: the side panels slide out, the reactor flies to
      wherever that scene leaves room, and the content takes the page. Text only, never HTML from data. */
-  const SCENES = { answer: "reading", report: "report", weather: "weather", media: "cinema", options: "wall", table: "reading", sections: "reading", suggestions: "reading", error: "alert", web: "web", race: "race", route: "map", flights: "reading" };
+  const SCENES = { files: "reading", answer: "reading", report: "report", weather: "weather", media: "cinema", options: "wall", table: "reading", sections: "reading", suggestions: "reading", error: "alert", web: "web", race: "race", route: "map", flights: "reading" };
   const CALM = window.matchMedia("(prefers-reduced-motion: reduce)");
   const HOME_AFTER_MS = 300000;
   let noticeTimer = null, sceneTimer = null, cineTimer = null, webState = null, walkTimer = null, ambientKey = "", resultAutoDismiss = false, resultDismissTimer = null;
@@ -568,7 +568,7 @@
     const details = (JSON.stringify(v || {}) + " " + spokenText).toLowerCase();
     if (/\b(flights?|airfare|boarding pass|cinema|movie times|showtimes|tickets?)\b/.test(details)) return true;
     if (!v) return false;
-    if (["flights", "media", "route", "weather", "race", "options", "table", "sections", "suggestions", "report", "error"].includes(v.type)) return true;
+    if (["flights", "media", "route", "weather", "race", "options", "table", "sections", "suggestions", "report", "error", "files"].includes(v.type)) return true;
     if (v.type === "web") return Boolean(v.facts?.length || v.points?.length || v.hero || v.mode === "walk");
     if (v.type === "answer") return Boolean(v.points?.length);
     return false;
@@ -913,6 +913,21 @@
         if (s.detail) c.append(el("span", "", s.detail));
         if (s.command) { const go = el("button", "act", "DO THIS"); go.type = "button"; go.addEventListener("click", () => { spokeLast = false; sendCommand(s.command); }); c.append(go); }
         list.append(c);
+      });
+      stage.append(list);
+    } else if (v.type === "files") {   // files Claude made (2026-12-18): fetched with the session, then saved
+      const stage = openStage(v.title || "FILES", scene), list = el("div", "sugg");
+      v.items.forEach((f, i) => {
+        const c = el("div", "sug"); c.style.animationDelay = i * 70 + "ms"; c.append(el("b", "", f.name), el("span", "", f.size || ""));
+        const go = el("button", "act", "DOWNLOAD"); go.type = "button";
+        go.addEventListener("click", async () => {
+          go.textContent = "…";
+          const res = await fetch("/api/jarvis/" + f.url.split("/").map(encodeURIComponent).join("/"), { headers: { "x-jarvis-session": session, "x-jarvis-device": device } }).catch(() => null);
+          if (!res || !res.ok) { go.textContent = "FAILED"; return; }
+          const a = document.createElement("a"); a.href = URL.createObjectURL(await res.blob()); a.download = f.name; document.body.append(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 60000); go.textContent = "SAVED";
+        });
+        c.append(go); list.append(c);
       });
       stage.append(list);
     } else if (v.type === "web") {
@@ -1631,10 +1646,84 @@
   $("commandForm").addEventListener("submit", e => {
     e.preventDefault();
     const box = $("command"), text = box.value.trim();
-    if (!text) return;
+    if (!text && !tray.length) return;
     box.value = "";
     spokeLast = false; followUps = 0;
     sendCommand(text);
+  });
+
+  /* Attachments (Daniel, 2026-12-18): 📎, paste a screenshot, or drop files on the page. Each one uploads at once (95 MB at most) and waits in the
+     tray above the bar; the next request takes them all. "Get Claude to…" hands them to Claude Code; a picture or document on its own gets
+     Jarvis's quick answer; audio, video and spreadsheets always go to Claude. */
+  const tray = [];
+  const MAX_FILE = 95 * 1024 * 1024;
+  function drawTray() {
+    const box = $("attachTray");
+    box.replaceChildren();
+    box.hidden = !tray.length;
+    tray.forEach(item => {
+      const chip = el("div", "attach-chip" + (item.error ? " bad" : item.id ? "" : " busy"));
+      if (item.thumb) { const img = el("img"); img.src = item.thumb; img.alt = ""; chip.append(img); }
+      else chip.append(el("span", "attach-kind", item.icon));
+      chip.append(el("span", "attach-name", item.file.name), el("small", "", item.error || (item.id ? sizeText(item.file.size) : "uploading…")));
+      const x = el("button", "attach-x", "×"); x.type = "button"; x.setAttribute("aria-label", "Remove " + item.file.name);
+      x.addEventListener("click", () => { tray.splice(tray.indexOf(item), 1); if (item.thumb) URL.revokeObjectURL(item.thumb); drawTray(); });
+      chip.append(x); box.append(chip);
+    });
+    placeTray();
+    $("command").placeholder = tray.length ? "Say what to do with " + (tray.length === 1 ? "it" : "them") + " (\"get Claude to…\")" : "Ask Jarvis anything";
+  }
+  function placeTray() {   // just above the command bar, wherever this layout puts it
+    const box = $("attachTray"), r = $("commandForm").getBoundingClientRect();
+    if (box.hidden) return;
+    box.style.left = r.left + "px"; box.style.width = r.width + "px"; box.style.bottom = (window.innerHeight - r.top + 8) + "px";
+  }
+  window.addEventListener("resize", placeTray);
+  const sizeText = n => n >= 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
+  const iconFor = f => /^image\//.test(f.type) ? "🖼️" : /^video\//.test(f.type) ? "🎬" : /^audio\//.test(f.type) ? "🎧" : /pdf/.test(f.type) ? "📄" : /sheet|excel|csv/.test(f.type + f.name) ? "📊" : /zip|tar|gz|7z|jar/.test(f.type + f.name) ? "🗜️" : "📎";
+  function addFiles(list) {
+    for (const file of Array.from(list || [])) {
+      if (tray.length >= 10) { $("said").textContent = "Ten files at a time."; break; }
+      const item = { file, icon: iconFor(file), thumb: /^image\//.test(file.type) ? URL.createObjectURL(file) : "" };
+      if (file.size > MAX_FILE) item.error = "too big (95 MB max)";
+      tray.push(item);
+      if (!item.error) item.upload = uploadFile(item);
+    }
+    drawTray();
+  }
+  async function uploadFile(item) {
+    try {
+      const res = await fetch("/api/jarvis/attach", { method: "POST", body: item.file, headers: { "x-jarvis-session": session, "x-jarvis-device": device,
+        "x-file-name": encodeURIComponent(item.file.name || "pasted.png"), "content-type": item.file.type || "application/octet-stream" } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) item.error = data.error || data.detail || "upload failed"; else item.id = data.id;
+    } catch { item.error = "upload failed"; }
+    drawTray();
+  }
+  async function takeTray() {
+    if (!tray.length) return [];
+    await Promise.all(tray.map(t => t.upload));
+    const ids = tray.filter(t => t.id).map(t => t.id);
+    tray.forEach(t => t.thumb && URL.revokeObjectURL(t.thumb));
+    tray.length = 0; drawTray();
+    return ids;
+  }
+  $("attachBtn").addEventListener("click", () => $("attachInput").click());
+  $("attachInput").addEventListener("change", e => { addFiles(e.target.files); e.target.value = ""; });
+  document.addEventListener("paste", e => {
+    const files = Array.from(e.clipboardData?.files || []);
+    if (!files.length || $("app").hidden) return;
+    e.preventDefault();
+    addFiles(files.map((f, i) => f.name && f.name !== "image.png" ? f : new File([f], `pasted-${new Date().toISOString().slice(11, 19).replace(/:/g, "")}${i ? "-" + i : ""}.${(f.type.split("/")[1] || "png").replace("jpeg", "jpg")}`, { type: f.type })));
+  });
+  let dragDepth = 0;
+  document.addEventListener("dragenter", e => { if (!e.dataTransfer?.types?.includes("Files") || $("app").hidden) return; dragDepth++; document.body.classList.add("dropping"); });
+  document.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove("dropping"); } });
+  document.addEventListener("dragover", e => { if (e.dataTransfer?.types?.includes("Files")) e.preventDefault(); });
+  document.addEventListener("drop", e => {
+    if (!e.dataTransfer?.files?.length) return;
+    e.preventDefault(); dragDepth = 0; document.body.classList.remove("dropping");
+    if (!$("app").hidden) addFiles(e.dataTransfer.files);
   });
   $("stopAll").addEventListener("click", () => { spokeLast = false; sendCommand("stop everything", { keep: true, silent: true }); });
   /* The model button: Haiku as usual; Sonnet or Opus for a harder question. It stays as picked until he changes it, or for
@@ -1789,14 +1878,14 @@
     const model = pickedModel();
     if (model !== "haiku") store.set("jarvis.modelAt", String(Date.now()));  // in use: the 10 minutes start again
     if (companionToken && !companionCatalogLoaded) await loadCompanionCatalog();
-    const localAction = deviceIntent(text);
+    const localAction = tray.length ? null : deviceIntent(text);
     if (localAction) {
       if (!companionToken) { closeTurn(); const r = { text: "Laptop control is off. Start Jarvis Companion on this Mac and pair it in Settings first.", view: null }; if (!live) showReply(r); speakReply(r); return; }
       const result = await runDeviceIntent(localAction); closeTurn();
       const r = { text: result.ok ? (localAction.kind === "app" ? `Opening ${localAction.name} on this Mac.` : `Opening ${localAction.name} on this Mac.`) : result.data.error || "That laptop action failed.", view: null };
       if (!live) showReply(r); speakReply(r); return;
     }
-    if (screenStream && !/^stop (?:screen|sharing)/i.test(text.trim())) {
+    if (screenStream && !tray.length && !/^stop (?:screen|sharing)/i.test(text.trim())) {
       const r = await askAboutScreen(text, model); closeTurn();
       if (!r.aborted && r.ok) { if (!live) showReply(r.data); speakReply(r.data); }
       else if (!r.aborted) { if (!live) $("said").textContent = r.data.error || "Screen analysis failed."; }
@@ -1807,8 +1896,9 @@
       const r = { text: "Screen sharing stopped.", view: null };
       if (!live) showReply(r); speakReply(r); return;
     }
-    if (!more.silent) window.dispatchEvent(new CustomEvent("jarvis:asked", { detail: { text } }));
-    const r = await api("chat", { text, scene: document.body.dataset.scene || "", narrow: window.innerWidth < 700, ...(model !== "haiku" ? { model } : {}), ...more });
+    const attachments = more.silent ? [] : await takeTray();
+    if (!more.silent) window.dispatchEvent(new CustomEvent("jarvis:asked", { detail: { text: text || "📎" } }));
+    const r = await api("chat", { text, scene: document.body.dataset.scene || "", narrow: window.innerWidth < 700, ...(model !== "haiku" ? { model } : {}), ...(attachments.length ? { attachments } : {}), ...more });
     if (r.ok) window.dispatchEvent(new CustomEvent("jarvis:answered", { detail: r.data }));
     closeTurn();
     if (r.ok && r.data.stopped) return;  // the stop's own reply says so

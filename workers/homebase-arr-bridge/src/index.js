@@ -139,15 +139,23 @@ async function glances(request, env, path) {
 }
 
 // Jarvis: the Pages Function has already checked the Homebase sign-in. Only this Worker holds JARVIS_TOKEN.
-const JARVIS_PATHS = new RegExp("^(state|events|today|brain|settings|control|pin|chat|confirm|stt|vision|tts|upkeep|throttle|twin|photos|netrate|streamer/play|tts/[a-f0-9]{40}|img/[A-Za-z0-9]{1,64})$");
+const JARVIS_PATHS = new RegExp("^(state|events|today|brain|settings|control|pin|chat|confirm|stt|vision|tts|upkeep|throttle|twin|photos|netrate|streamer/play|attach|tts/[a-f0-9]{40}|img/[A-Za-z0-9]{1,64}|claude/file/[\\w-]{8,40}/[A-Za-z0-9._~%()!'*-]{1,600})$");
+const JARVIS_ATTACH_MAX = 95 * 1024 * 1024;  // one file for Jarvis from the page, streamed through (2026-12-18)
 async function jarvis(request, env, path) {
   const method = request.method.toUpperCase();
   if (!["GET", "POST"].includes(method)) return json({ error: "Method not allowed." }, 405);
   if (!JARVIS_PATHS.test(path)) return json({ error: "Not available." }, 404);
   if (!env.JARVIS_TOKEN || !env.VPC_JARVIS) return json({ error: "Jarvis is not set up on the bridge." }, 503);
-  const body = method === "POST" ? await request.arrayBuffer() : undefined;
-  const bodyLimit = path === "stt" ? 1048576 : path === "vision" ? 786432 : 16384;
-  if (body && body.byteLength > bodyLimit) return json({ error: "Request body is too large." }, 413);
+  let body;
+  if (method === "POST" && path === "attach") {
+    const size = Number(request.headers.get("content-length") || 0);
+    if (!size || size > JARVIS_ATTACH_MAX) return json({ error: "Files can be up to 95 MB." }, 413);
+    body = request.body;
+  } else {
+    body = method === "POST" ? await request.arrayBuffer() : undefined;
+    const bodyLimit = path === "stt" ? 1048576 : path === "vision" ? 786432 : 16384;
+    if (body && body.byteLength > bodyLimit) return json({ error: "Request body is too large." }, 413);
+  }
   const headers = new Headers({
     "x-jarvis-token": env.JARVIS_TOKEN,
     "x-jarvis-session": request.headers.get("x-jarvis-session") || "",
@@ -155,6 +163,10 @@ async function jarvis(request, env, path) {
     "accept": request.headers.get("accept") || "application/json"
   });
   if (body) headers.set("content-type", path === "vision" ? "image/jpeg" : request.headers.get("content-type") || "application/json");
+  if (path === "attach") {
+    headers.set("x-file-name", (request.headers.get("x-file-name") || "file").slice(0, 400));
+    headers.set("content-length", request.headers.get("content-length"));
+  }
   if (path === "vision") {
     const question = request.headers.get("x-jarvis-question");
     const model = request.headers.get("x-jarvis-model");

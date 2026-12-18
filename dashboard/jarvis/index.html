@@ -17,7 +17,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="jarvis.css?v=24">
 <link rel="stylesheet" href="theme.css?v=28">
-<link rel="stylesheet" href="v3.css?v=8">
+<link rel="stylesheet" href="v3.css?v=9">
 </head>
 <body data-mode="idle">
 
@@ -156,10 +156,13 @@
     <button id="signOut"><span><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg></span><b>LOCK</b><small>Ask for the PIN</small></button>
   </nav>
 
+  <div id="attachTray" class="attach-tray" hidden aria-live="polite"></div>
   <form class="command" id="commandForm">
     <button type="button" id="screenShare" class="screen-share" aria-pressed="false" aria-label="Share screen with Jarvis" title="Share screen with Jarvis"><span aria-hidden="true">🖥️</span><span class="screen-share-label">SHARE</span></button>
     <button type="button" id="mic" class="mic emoji-action" aria-label="Speak a command" aria-pressed="false" title="Speak a command"><span class="emoji-icon" aria-hidden="true">🎙️</span></button>
-    <input id="command" autocomplete="off" maxlength="500" placeholder="Ask Jarvis anything" aria-label="Command">
+    <button type="button" id="attachBtn" class="attach-action emoji-action" aria-label="Attach files" title="Attach files (or paste, or drop them on the page)"><span class="emoji-icon" aria-hidden="true">📎</span></button>
+    <input type="file" id="attachInput" multiple hidden>
+    <input id="command" autocomplete="off" maxlength="2000" placeholder="Ask Jarvis anything" aria-label="Command">
     <button type="button" id="stopAll" class="stopall emoji-action" aria-label="Stop everything" title="Stop everything"><span class="emoji-icon" aria-hidden="true">🛑</span></button>
     <button type="submit" class="emoji-action send-action" aria-label="Send command" title="Send command"><span class="emoji-icon" aria-hidden="true">🚀</span></button>
   </form>
@@ -172,7 +175,7 @@
 </aside>
 <script src="speech-end.js?v=5"></script>
 <script src="reactor.js?v=3"></script>
-<script src="jarvis.js?v=61"></script>
+<script src="jarvis.js?v=62"></script>
 <script src="v3.js?v=2"></script>
 <script src="alive.js?v=1"></script>
 <script src="brain.js?v=6"></script>
