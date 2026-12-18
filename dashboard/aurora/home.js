@@ -379,7 +379,8 @@
       S.fixes = (ap.data.log || []).filter(l => Date.parse(l.at) > since).slice(0, 3).map(l => ({ title: l.title, detail: l.detail }));
     }
     const today = new Date().toDateString();
-    S.tonight = cal.ok ? (cal.data.items || []).filter(i => i.mediaType === "tv" && new Date(i.date).toDateString() === today) : [];
+    const seenEp = new Set(); // the same episode can be in two Sonarr instances: show it once
+    S.tonight = cal.ok ? (cal.data.items || []).filter(i => i.mediaType === "tv" && new Date(i.date).toDateString() === today).filter(i => { const k = String(i.title).toLowerCase().trim() + "|" + i.code; if (seenEp.has(k)) return false; seenEp.add(k); return true; }) : [];
     S.mc = mc.ok ? mc.data : null; S.sessions = se.ok ? se.data.sessions || [] : [];
     S.heavy = S.sessions.filter(s => s.transcode && (s.transcode.what || []).includes("video") && !s.transcode.hw).length;
     if (st.ok) { S.drives = st.data.drives || []; S.drives.forecast = st.data.forecast; }
