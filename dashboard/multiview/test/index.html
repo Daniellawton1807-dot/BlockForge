@@ -19,8 +19,11 @@
   @media (max-width:600px) { #grid { grid-template-columns:1fr; } header input { min-width:0; } }
   .tile { background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
   .tile.audio { border-color:var(--acc); }
-  .player { aspect-ratio:16/9; width:100%; background:#000; }
+  .player { aspect-ratio:16/9; width:100%; background:#000; position:relative; }
+  .player > div { position:absolute; inset:0; }
+  .player > div.back { z-index:0; } .player > div.front { z-index:1; }
   .player iframe { width:100%; height:100%; display:block; }
+  .log { padding:0 12px 10px; font:12px/1.45 ui-monospace,Menlo,Consolas,monospace; color:var(--dim); max-height:130px; overflow:auto; }
   .bar { padding:10px 12px; display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
   .name { font-weight:600; margin-right:auto; }
   .stats { padding:0 12px 12px; font:13px/1.5 ui-monospace,Menlo,Consolas,monospace; color:var(--dim); }
@@ -36,7 +39,7 @@
   <input id="chans" placeholder="channels or VOD links, comma separated" autocomplete="off" spellcheck="false">
   <button class="primary" id="load">Load</button>
 </header>
-<p class="help"><b>New test, VOD mode:</b> paste the link of a live stream's in-progress VOD (on the channel go to <b>Videos → Past broadcasts</b>; the top one while they're live, e.g. <code>twitch.tv/videos/2345678901</code>). VOD tiles can go <b>back and forward</b>. Try <b>◀10s</b>, then <b>10s▶</b>, then <b>Near live</b>, and leave it a couple of minutes to see if <b>VOD length</b> keeps growing. Plain channel names still load the normal live player. 🔊 picks the sound.</p>
+<p class="help"><b>Test 3, self-refreshing VOD:</b> paste a live streamer's in-progress VOD link (channel → <b>Videos → Past broadcasts</b>, the top one). Go back a bit with <b>◀10s</b> / <b>◀60s</b>, then just leave it playing for about 10 minutes with the sound on. Before it reaches the end, a hidden second player loads the VOD fresh (so it's longer), lines itself up to the same moment and swaps in. Watch for any blink or skip; the tile counts swaps and logs how close each one landed. You can add a plain channel name, separated by a comma, to compare with live.</p>
 <div id="grid"></div>
 
 <script src="https://embed.twitch.tv/embed/v1.js"></script>
@@ -51,104 +54,121 @@ $('#load').onclick = () => {
 };
 $('#chans').onkeydown = e => { if (e.key === 'Enter') $('#load').click(); };
 
-function parse(item) {
-  const m = item.match(/videos\/(\d+)/) || item.match(/^v?(\d{6,})$/);
-  return m ? { vod: m[1] } : { channel: item.toLowerCase().replace(/[^\w]/g, '') };
-}
+const SWAP_AT = 45;      // start preparing a fresh player when this many seconds are left
+const MIN_GAP = 25;      // never swap more often than this (seconds)
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const num = f => { try { const v = f(); return typeof v === 'number' && isFinite(v) ? v : null; } catch { return null; } };
+const fmt = s => s == null ? '–' : (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + String(Math.floor(s / 60) % 60).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+const hms = x => { x = Math.floor(x); return Math.floor(x / 3600) + 'h' + Math.floor(x / 60) % 60 + 'm' + x % 60 + 's'; };
+const parse = item => { const m = item.match(/videos\/(\d+)/) || item.match(/^v?(\d{6,})$/); return m ? { vod: m[1] } : { channel: item.toLowerCase().replace(/[^\w]/g, '') }; };
 
 const tiles = [];
-const num = (f) => { try { const v = f(); return typeof v === 'number' && isFinite(v) ? v : null; } catch { return null; } };
-const lat = p => { const v = num(() => p.getPlaybackStats().hlsLatencyBroadcaster); return v > 0 ? v : null; };
-const fmt = s => s == null ? '–' : (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + String(Math.floor(s / 60) % 60).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+let uid = 0;
 
-function makeTile(item, i) {
+// One Twitch player inside its own div, with its state tracked.
+function makePlayer(t, opts, cls) {
+  const div = document.createElement('div');
+  div.id = 'tp' + (++uid);
+  div.className = cls;
+  t.box.appendChild(div);
+  const p = { div, state: 'loading', player: null };
+  p.player = new Twitch.Player(div.id, { parent: [location.hostname], muted: true, autoplay: true, width: '100%', height: '100%', ...opts });
+  p.player.addEventListener(Twitch.Player.PLAYING, () => { p.state = 'playing'; });
+  p.player.addEventListener(Twitch.Player.PAUSE, () => { p.state = 'paused'; });
+  p.player.addEventListener(Twitch.Player.OFFLINE, () => { p.state = 'offline'; });
+  p.player.addEventListener(Twitch.Player.ENDED, () => { p.state = 'ended'; if (p === t.cur) { t.ranOut++; log(t, '✗ reached the end before a swap'); } });
+  return p;
+}
+
+function makeTile(item) {
   const src = parse(item);
   const el = document.createElement('div');
   el.className = 'tile';
   el.innerHTML = `
-    <div class="player" id="p${i}"></div>
-    <div class="bar ${src.vod ? 'vod' : ''}">
+    <div class="player"></div>
+    <div class="bar">
       <span class="name">${src.vod ? 'VOD ' + src.vod : src.channel}</span>
-      ${src.vod
-        ? '<button data-s="-10">◀10s</button><button data-s="-1">◀1s</button><button data-s="1">1s▶</button><button data-s="10">10s▶</button><button data-a="edge">Near live</button>'
-        : '<button data-d="10">+10s</button><button data-a="live">Back to live</button>'}
+      ${src.vod ? '<button data-s="-60">◀60s</button><button data-s="-10">◀10s</button><button data-s="10">10s▶</button><button data-a="swap">Swap now</button>' : ''}
       <button data-a="audio">🔊</button>
     </div>
     <div class="stats">waiting for player…</div>
-    <div class="verdict"></div>`;
+    <div class="log"></div>`;
   $('#grid').appendChild(el);
-
-  const t = { ...src, el, state: 'loading', check: null, firstDur: null, firstDurAt: 0, grew: false };
-  const opts = { parent: [location.hostname], muted: true, autoplay: true, width: '100%', height: '100%' };
-  if (src.vod) opts.video = 'v' + src.vod; else opts.channel = src.channel;
-  t.player = new Twitch.Player('p' + i, opts);
-  t.player.addEventListener(Twitch.Player.PLAYING, () => { t.state = 'playing'; });
-  t.player.addEventListener(Twitch.Player.PAUSE, () => { t.state = 'paused'; });
-  t.player.addEventListener(Twitch.Player.OFFLINE, () => { t.state = 'offline'; });
-  t.player.addEventListener(Twitch.Player.ENDED, () => { t.state = 'reached the end'; });
-
+  const t = { ...src, el, box: el.querySelector('.player'), audio: false, swaps: 0, ranOut: 0, busy: false, lastSwap: Date.now() };
+  t.cur = makePlayer(t, src.vod ? { video: 'v' + src.vod } : { channel: src.channel }, 'front');
   el.querySelector('.bar').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.s) seekBy(t, +b.dataset.s);
-    if (b.dataset.d) holdLive(t, +b.dataset.d);
-    if (b.dataset.a === 'edge') { const d = num(() => t.player.getDuration()); if (d) seekTo(t, Math.max(0, d - 15)); }
+    if (b.dataset.s) { const c = num(() => t.cur.player.getCurrentTime()); if (c != null) t.cur.player.seek(Math.max(0, c + +b.dataset.s)); }
+    if (b.dataset.a === 'swap') swap(t, 'by hand');
     if (b.dataset.a === 'audio') setAudio(t);
-    if (b.dataset.a === 'live') { verdict(t, '', ''); t.player.setChannel(t.channel); }
   };
   tiles.push(t);
 }
 
-function seekBy(t, secs) { const c = num(() => t.player.getCurrentTime()); if (c != null) seekTo(t, Math.max(0, c + secs)); }
-function seekTo(t, target) {
-  t.player.seek(target);
-  t.check = { target, at: Date.now() };
-  verdict(t, 'Seeking to ' + fmt(target) + '…', '');
-}
-
-function holdLive(t, secs) {
-  if (t.state !== 'playing') return;
-  const before = num(() => t.player.getCurrentTime());
-  t.player.pause();
-  verdict(t, `Holding ${secs}s…`, '');
-  setTimeout(() => { t.player.play(); t.check = { live: true, before, secs, at: Date.now() }; }, secs * 1000);
-}
-
 function setAudio(t) {
-  tiles.forEach(o => { o.player.setMuted(o !== t); o.el.classList.toggle('audio', o === t); });
-  t.player.setVolume(1);
+  tiles.forEach(o => { o.audio = o === t; o.cur.player.setMuted(!o.audio); if (o.audio) o.cur.player.setVolume(1); o.el.classList.toggle('audio', o.audio); });
 }
 
-function verdict(t, text, cls) { const v = t.el.querySelector('.verdict'); v.textContent = text; v.className = 'verdict ' + cls; }
+function log(t, msg) {
+  const d = document.createElement('div');
+  d.textContent = new Date().toLocaleTimeString() + '  ' + msg;
+  const l = t.el.querySelector('.log'); l.prepend(d);
+}
+
+async function waitFor(fn, ms) { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await sleep(200); } return false; }
+
+// Load a fresh copy of the VOD behind the visible one, line it up, then swap it to the front.
+async function swap(t, why) {
+  if (t.busy || !t.vod) return;
+  t.busy = true;
+  const oldP = t.cur;
+  const oldDur = num(() => oldP.player.getDuration());
+  const start = num(() => oldP.player.getCurrentTime()) || 0;
+  const sb = makePlayer(t, { video: 'v' + t.vod, time: hms(start + 3) }, 'back');
+  try {
+    if (!await waitFor(() => sb.state === 'playing' && num(() => sb.player.getCurrentTime()) > 0, 20000)) throw new Error('fresh player did not start within 20s');
+    let diff = null;
+    for (let i = 0; i < 5; i++) {
+      await sleep(1500);
+      diff = num(() => sb.player.getCurrentTime()) - num(() => oldP.player.getCurrentTime());
+      if (Math.abs(diff) <= 0.4) break;
+      // Overshoot slightly: the seek itself takes a moment while the visible player keeps going.
+      sb.player.seek(num(() => oldP.player.getCurrentTime()) + 0.6);
+      await waitFor(() => sb.state === 'playing', 5000);
+    }
+    const final = num(() => sb.player.getCurrentTime()) - num(() => oldP.player.getCurrentTime());
+    // Swap: bring the fresh one forward, hand over the sound, drop the old one.
+    sb.div.className = 'front';
+    if (t.audio) { sb.player.setMuted(false); sb.player.setVolume(1); }
+    oldP.player.setMuted(true);
+    t.cur = sb;
+    setTimeout(() => oldP.div.remove(), 300);
+    t.swaps++; t.lastSwap = Date.now();
+    const newDur = num(() => sb.player.getDuration());
+    log(t, `swap ${t.swaps} (${why}): landed ${final >= 0 ? '+' : ''}${final.toFixed(2)}s off · VOD ${fmt(oldDur)} → ${fmt(newDur)}${newDur && oldDur && newDur <= oldDur + 1 ? ' (not longer yet)' : ''}`);
+  } catch (e) {
+    sb.div.remove();
+    log(t, '✗ swap failed: ' + e.message);
+    t.lastSwap = Date.now();
+  }
+  t.busy = false;
+}
 
 setInterval(() => {
   for (const t of tiles) {
-    const cur = num(() => t.player.getCurrentTime());
-    let line;
-    if (t.vod) {
-      const dur = num(() => t.player.getDuration());
-      if (dur && t.firstDur == null) { t.firstDur = dur; t.firstDurAt = Date.now(); }
-      if (dur && t.firstDur != null && dur > t.firstDur + 5) t.grew = true;
-      const waited = t.firstDurAt ? Math.round((Date.now() - t.firstDurAt) / 1000) : 0;
-      line = `state <b>${t.state}</b> · at <b>${fmt(cur)}</b> of <b>${fmt(dur)}</b><br>` +
-        `behind VOD end <b>${dur && cur != null ? Math.max(0, dur - cur).toFixed(0) + 's' : '–'}</b> · VOD length ` +
-        `<b>${t.grew ? 'growing ✓' : waited > 120 ? 'not growing after ' + waited + 's ✗' : 'watching (' + waited + 's)'}</b>`;
-    } else {
-      const l = lat(t.player);
-      line = `state <b>${t.state}</b> · player time <b>${cur == null ? '–' : cur.toFixed(1)}</b><br>behind broadcaster <b>${l == null ? '–' : l.toFixed(1) + 's'}</b>`;
+    const p = t.cur.player;
+    const cur = num(() => p.getCurrentTime());
+    if (!t.vod) {
+      const l = num(() => p.getPlaybackStats().hlsLatencyBroadcaster);
+      t.el.querySelector('.stats').innerHTML = `live · state <b>${t.cur.state}</b> · behind broadcaster <b>${l > 0 ? l.toFixed(1) + 's' : '–'}</b>`;
+      continue;
     }
-    t.el.querySelector('.stats').innerHTML = line;
-
-    if (t.check && Date.now() - t.check.at > 4000 && t.state === 'playing' && cur != null) {
-      const c = t.check; t.check = null;
-      if (c.live) {
-        // Player time only counts while playing, so holding it should NOT move it forward by the pause length.
-        verdict(t, `Player time moved ${(cur - c.before).toFixed(1)}s across a ${c.secs}s pause (+4s playing)`, '');
-      } else {
-        const elapsed = (Date.now() - c.at) / 1000;
-        if (cur >= c.target - 2 && cur <= c.target + elapsed + 2) verdict(t, `✓ seek worked: now at ${fmt(cur)} (asked for ${fmt(c.target)})`, 'ok');
-        else verdict(t, `✗ seek missed: now at ${fmt(cur)}, asked for ${fmt(c.target)}`, 'bad');
-      }
-    }
+    const dur = num(() => p.getDuration());
+    const left = dur && cur != null ? dur - cur : null;
+    t.el.querySelector('.stats').innerHTML =
+      `state <b>${t.busy ? 'preparing swap…' : t.cur.state}</b> · at <b>${fmt(cur)}</b> of <b>${fmt(dur)}</b> · <b>${left == null ? '–' : Math.round(left) + 's'}</b> left<br>` +
+      `swaps <b>${t.swaps}</b> · ran out <b>${t.ranOut}</b>`;
+    if (left != null && left < SWAP_AT && t.cur.state === 'playing' && Date.now() - t.lastSwap > MIN_GAP * 1000) swap(t, Math.round(left) + 's left');
   }
 }, 500);
 
