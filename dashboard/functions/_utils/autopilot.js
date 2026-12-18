@@ -53,10 +53,13 @@ export async function loadState(env) {
     importTried: state.importTried && typeof state.importTried === "object" ? state.importTried : {},
     dailyTried: state.dailyTried && typeof state.dailyTried === "object" ? state.dailyTried : {},
     watch: Array.isArray(state.watch) ? state.watch : [],
+    manualGrabs: state.manualGrabs && typeof state.manualGrabs === "object" ? state.manualGrabs : {},   // releases a person picked by hand in the Media hub: Autopilot doesn't throw these away
     push: state.push && typeof state.push === "object" ? state.push : {},
     lastRun: state.lastRun || null
   };
 }
+export const grabKey = text => String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+const MANUAL_GRAB_HOURS = 48;
 export async function saveState(env, state) {
   state.log = state.log.slice(0, MAX_LOG);
   const response = await bridge(env, "state", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(state) });
@@ -368,7 +371,10 @@ export async function runAutopilot(env, trigger) {
     if (rules.autoImport && record.downloadId && handled.has(record.service.key + ":" + record.downloadId)) continue;   // a pack, already dealt with
     if (handled.has(record.downloadId || record.id)) continue;                                                      // removed above
     const key = record.service.key + ":" + (record.downloadId || record.id), tries = state.importTried[key] || 0;
-    if (rules.importBlocked && NOT_UPGRADE.test(text)) await act(record, { blocklist: false, redownload: false }, "importBlocked", "You already had it in the same or better quality, so it was removed from the queue.");
+    const pickedByHand = Date.now() - (state.manualGrabs[grabKey(record.release)] || 0) < MANUAL_GRAB_HOURS * 3600e3;
+    if (rules.importBlocked && NOT_UPGRADE.test(text) && pickedByHand) {   // chosen on purpose in the Media hub: keep it and let the person decide
+      needsYou.push({ ...ids(record), title: record.title, reason: "You picked this release yourself, but " + record.service.name + " says it isn't an upgrade. Autopilot left it alone: tap Import now to keep it, or Remove.", detail: text.slice(0, 260), service: record.service.name });
+    } else if (rules.importBlocked && NOT_UPGRADE.test(text)) await act(record, { blocklist: false, redownload: false }, "importBlocked", "You already had it in the same or better quality, so it was removed from the queue.");
     else if (rules.importBlocked && ALREADY_THERE.test(text)) await act(record, { blocklist: false, redownload: false }, "importBlocked", "It was already imported, so the leftover copy was removed from the queue.");
     else if (rules.importBlocked && JUNK.test(text)) await act(record, { blocklist: true, redownload: true }, "importBlocked", plainReason(text).replace(/\.$/, "") + ". Blocklisted it and searched for another release.");
     else if (rules.autoImport && TRANSIENT.test(text) && tries < 4) {
@@ -541,6 +547,7 @@ export async function runAutopilot(env, trigger) {
   try { await notify(env, state, { services, queue, needsYou }); } catch (error) { notes.push("Notifications: " + error.message); }
 
   state.log = [...fixed.reverse(), ...state.log];
+  for (const [k, t] of Object.entries(state.manualGrabs)) if (Date.now() - t > MANUAL_GRAB_HOURS * 3600e3) delete state.manualGrabs[k];
   state.lastRun = { at, trigger, fixed: fixed.length, checked: queue.length, needsYou: needsYou.slice(0, 30), notes: notes.slice(0, 8), waiting: stillMissing.size };
   await saveState(env, state);
   return state;

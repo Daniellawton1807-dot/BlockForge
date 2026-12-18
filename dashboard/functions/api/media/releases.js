@@ -1,5 +1,6 @@
 import { arrCall, arrService, arrServiceStatus } from "../../_utils/arr.js";
 import { json, loginConfigured, readJsonBody, validRequestOrigin, validSession } from "../../_utils/downloads-auth.js";
+import { grabKey, loadState, saveState } from "../../_utils/autopilot.js";
 
 function text(value, limit = 500) {
   return String(value || "").slice(0, limit);
@@ -129,6 +130,9 @@ export async function onRequest({ request, env }) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(matched)
     });
+    try {   // remember that a person picked this one, so Autopilot's "not an upgrade" clean-up leaves it alone
+      const state = await loadState(env); state.manualGrabs[grabKey(matched.title)] = Date.now(); await saveState(env, state);
+    } catch {}
     return json({ accepted: true, message: "Selected release queued in " + service.name + "." });
   } catch (error) {
     return json({ code: error?.code || "arr_unavailable", error: error?.message || service.name + " could not search or grab that release." }, error?.status || 502);
