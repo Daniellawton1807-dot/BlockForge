@@ -204,7 +204,7 @@ kbd { font:12px ui-monospace,Menlo,monospace; padding:1px 6px; border-radius:6px
   <button class="tb" id="bFollow" title="Live from channels you follow"><svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg><span class="lbl">Following</span><span class="count" id="followCount"></span></button>
   <button class="tb" id="bLayout" title="Layout (G)"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18M12 3v18"/></svg><span class="lbl">Layout</span></button>
   <button class="tb" id="bMixer" title="Sound mixer"><svg viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg><span class="lbl">Mixer</span></button>
-  <button class="tb" id="bMute" title="Mute all (M)"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6M16 9l6 6"/></svg></button>
+  <button class="tb" id="bMute" title="Mute all / unmute all (M)"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6M16 9l6 6"/></svg></button>
   <button class="tb" id="bGroups" title="Saved groups"><svg viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg><span class="lbl" id="groupLbl">Groups</span></button>
   <button class="tb" id="bChat" title="Chat (C)"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span class="lbl">Chat</span></button>
   <button class="tb" id="bTheatre" title="Theatre mode (T)"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
@@ -269,7 +269,7 @@ const store = {
 };
 const S = {
   layout: store.get('layout', 'grid'), focus: null, chat: store.get('chat', false), split: store.get('split', 0.27),
-  follow: store.get('follow', true), saver: store.get('saver', true), keywords: store.get('keywords', ''),
+  follow: store.get('follow2', false), saver: store.get('saver', true), keywords: store.get('keywords', ''),
   vols: store.get('vols', {}), groups: store.get('groups', {}), recent: store.get('recent', []), active: store.get('active', null),
   chatHide: new Set(), dismissed: new Set(),
   token: store.get('token', null), me: store.get('me', null),
@@ -963,14 +963,14 @@ function renderMore() {
       : `<div class="row"><button class="btn" data-act="signin" style="flex:1;justify-content:center">${ICON.twitch} Sign in with Twitch</button></div>`}
     <div class="sep"></div>
     <div class="row click phone-only" data-act="mixer"><div class="grow"><b>Sound mixer</b></div></div>
-    <div class="row click phone-only" data-act="muteall"><div class="grow"><b>Mute all</b></div></div>
+    <div class="row click phone-only" data-act="muteall"><div class="grow"><b>Mute all / unmute all</b></div></div>
     <div class="row click phone-only" data-act="theatre"><div class="grow"><b>Theatre mode</b></div></div>
     <div class="row click" data-set="follow"><div class="grow"><b>Sound follows your pick</b><small>Unmuting one stream mutes the others</small></div><div class="switch ${S.follow ? 'on' : ''}"></div></div>
     <div class="row click" data-set="saver"><div class="grow"><b>Data saver in Focus</b><small>Small streams drop to 480p</small></div><div class="switch ${S.saver ? 'on' : ''}"></div></div>
     <div class="row" style="display:block"><b>Highlight in chat</b><small style="display:block;margin-bottom:6px">Words to highlight, separated by commas${S.me ? '. Your name is always highlighted' : ''}</small>
       <input class="field" id="kw" value="${esc(S.keywords)}" placeholder="e.g. daniel, giveaway"></div>
     <div class="row click" data-act="share"><div class="grow"><b>Copy link to these streams</b></div></div>
-    <div class="muted" style="margin-top:6px">Keys: <kbd>1</kbd>–<kbd>9</kbd> sound to that stream · <kbd>Space</kbd> pause/play the one you hear · <kbd>G</kbd> next layout · <kbd>T</kbd> theatre · <kbd>C</kbd> chat · <kbd>M</kbd> mute all</div>`;
+    <div class="muted" style="margin-top:6px">Keys: <kbd>1</kbd>–<kbd>9</kbd> sound to that stream · <kbd>Space</kbd> pause/play the one you hear · <kbd>G</kbd> next layout · <kbd>T</kbd> theatre · <kbd>C</kbd> chat · <kbd>M</kbd> mute / unmute all</div>`;
 }
 $('#popMore').addEventListener('click', e => {
   const a = e.target.closest('[data-act]'); const s = e.target.closest('[data-set]');
@@ -983,7 +983,7 @@ $('#popMore').addEventListener('click', e => {
     if (k === 'theatre') setTheatre(true);
     if (k === 'share') navigator.clipboard?.writeText(location.href).then(() => toast('Link copied'), () => toast(location.href));
   }
-  if (s) { S[s.dataset.set] = !S[s.dataset.set]; store.set(s.dataset.set, S[s.dataset.set]); s.querySelector('.switch').classList.toggle('on', S[s.dataset.set]); applyQuality(); }
+  if (s) { S[s.dataset.set] = !S[s.dataset.set]; store.set(s.dataset.set === 'follow' ? 'follow2' : s.dataset.set, S[s.dataset.set]); s.querySelector('.switch').classList.toggle('on', S[s.dataset.set]); applyQuality(); }
 });
 $('#popMore').addEventListener('input', e => { if (e.target.id === 'kw') { S.keywords = e.target.value; store.set('keywords', S.keywords); buildHl(); } });
 
@@ -999,7 +999,10 @@ function togglePop(id) {
 }
 [['#bGroups', '#popGroups'], ['#bMore', '#popMore'], ['#bMixer', '#popMixer'], ['#bFollow', '#popFollow'], ['#bLayout', '#popLayout']].forEach(([b, p]) => { $(b).onclick = e => { e.stopPropagation(); togglePop(p); }; });
 document.addEventListener('click', e => { if (e.target.isConnected && !e.target.closest('.pop') && !e.target.closest('.tb')) closePops(); });
-$('#bMute').onclick = () => { tiles.forEach(t => { if (!t.muted) setMuted(t, true); }); toast('All muted'); };
+$('#bMute').onclick = () => {
+  if (tiles.some(t => !t.muted)) { tiles.forEach(t => { if (!t.muted) setMuted(t, true); }); toast('All muted'); }
+  else { tiles.forEach(t => setMuted(t, false, true)); toast('All unmuted'); }
+};
 $('#bChat').onclick = () => setChat(!S.chat);
 $('#bTheatre').onclick = () => setTheatre(!document.body.classList.contains('theatre'));
 document.addEventListener('keydown', e => {
