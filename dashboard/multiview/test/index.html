@@ -26,79 +26,91 @@
   .stats { padding:0 12px 12px; font:13px/1.5 ui-monospace,Menlo,Consolas,monospace; color:var(--dim); }
   .stats b { color:var(--text); font-weight:500; }
   .verdict { padding:8px 12px; font-weight:600; border-top:1px solid var(--line); min-height:38px; }
+  .bar.vod button { min-width:54px; }
   .verdict.ok { color:var(--ok); } .verdict.bad { color:var(--bad); }
 </style>
 </head>
 <body>
 <header>
   <h1>Multiview sync test</h1>
-  <input id="chans" placeholder="channels, comma separated" autocomplete="off" spellcheck="false">
+  <input id="chans" placeholder="channels or VOD links, comma separated" autocomplete="off" spellcheck="false">
   <button class="primary" id="load">Load</button>
 </header>
-<p class="help">Press <b>+10s</b> on one stream. If it carries on 10 seconds behind, the tile says <b>✓ held</b>. If Twitch jumps it back to live, it says <b>✗ jumped to live</b>. Tap a stream's 🔊 to hear it.</p>
+<p class="help"><b>New test, VOD mode:</b> paste the link of a live stream's in-progress VOD (on the channel go to <b>Videos → Past broadcasts</b>; the top one while they're live, e.g. <code>twitch.tv/videos/2345678901</code>). VOD tiles can go <b>back and forward</b>. Try <b>◀10s</b>, then <b>10s▶</b>, then <b>Near live</b>, and leave it a couple of minutes to see if <b>VOD length</b> keeps growing. Plain channel names still load the normal live player. 🔊 picks the sound.</p>
 <div id="grid"></div>
 
 <script src="https://embed.twitch.tv/embed/v1.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
-const chans = (params.get('c') || 'shroud,xqc').split(',').map(s => s.trim()).filter(Boolean).slice(0, 4);
-$('#chans').value = chans.join(', ');
+const items = (params.get('c') || 'shroud').split(',').map(s => s.trim()).filter(Boolean).slice(0, 4);
+$('#chans').value = items.join(', ');
 $('#load').onclick = () => {
-  const list = $('#chans').value.split(',').map(s => s.trim().toLowerCase()).filter(Boolean).join(',');
+  const list = $('#chans').value.split(',').map(s => s.trim()).filter(Boolean).join(',');
   location.search = '?c=' + encodeURIComponent(list);
 };
 $('#chans').onkeydown = e => { if (e.key === 'Enter') $('#load').click(); };
 
-const tiles = [];
-
-function lat(p) {
-  try { const s = p.getPlaybackStats(); return s && typeof s.hlsLatencyBroadcaster === 'number' && s.hlsLatencyBroadcaster > 0 ? s.hlsLatencyBroadcaster : null; }
-  catch { return null; }
+function parse(item) {
+  const m = item.match(/videos\/(\d+)/) || item.match(/^v?(\d{6,})$/);
+  return m ? { vod: m[1] } : { channel: item.toLowerCase().replace(/[^\w]/g, '') };
 }
 
-function makeTile(channel, i) {
+const tiles = [];
+const num = (f) => { try { const v = f(); return typeof v === 'number' && isFinite(v) ? v : null; } catch { return null; } };
+const lat = p => { const v = num(() => p.getPlaybackStats().hlsLatencyBroadcaster); return v > 0 ? v : null; };
+const fmt = s => s == null ? '–' : (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + String(Math.floor(s / 60) % 60).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+
+function makeTile(item, i) {
+  const src = parse(item);
   const el = document.createElement('div');
   el.className = 'tile';
   el.innerHTML = `
     <div class="player" id="p${i}"></div>
-    <div class="bar">
-      <span class="name">${channel.replace(/[^\w]/g, '')}</span>
-      <button data-d="1">+1s</button><button data-d="5">+5s</button><button data-d="10">+10s</button>
-      <button data-a="audio">🔊</button><button data-a="live">Back to live</button>
+    <div class="bar ${src.vod ? 'vod' : ''}">
+      <span class="name">${src.vod ? 'VOD ' + src.vod : src.channel}</span>
+      ${src.vod
+        ? '<button data-s="-10">◀10s</button><button data-s="-1">◀1s</button><button data-s="1">1s▶</button><button data-s="10">10s▶</button><button data-a="edge">Near live</button>'
+        : '<button data-d="10">+10s</button><button data-a="live">Back to live</button>'}
+      <button data-a="audio">🔊</button>
     </div>
     <div class="stats">waiting for player…</div>
     <div class="verdict"></div>`;
   $('#grid').appendChild(el);
 
-  const t = { channel, el, delay: 0, pausing: false, test: null, state: 'loading' };
-  t.player = new Twitch.Player('p' + i, { channel, parent: [location.hostname], muted: true, autoplay: true, width: '100%', height: '100%' });
+  const t = { ...src, el, state: 'loading', check: null, firstDur: null, firstDurAt: 0, grew: false };
+  const opts = { parent: [location.hostname], muted: true, autoplay: true, width: '100%', height: '100%' };
+  if (src.vod) opts.video = 'v' + src.vod; else opts.channel = src.channel;
+  t.player = new Twitch.Player('p' + i, opts);
   t.player.addEventListener(Twitch.Player.PLAYING, () => { t.state = 'playing'; });
   t.player.addEventListener(Twitch.Player.PAUSE, () => { t.state = 'paused'; });
   t.player.addEventListener(Twitch.Player.OFFLINE, () => { t.state = 'offline'; });
+  t.player.addEventListener(Twitch.Player.ENDED, () => { t.state = 'reached the end'; });
 
   el.querySelector('.bar').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.d) addDelay(t, +b.dataset.d);
+    if (b.dataset.s) seekBy(t, +b.dataset.s);
+    if (b.dataset.d) holdLive(t, +b.dataset.d);
+    if (b.dataset.a === 'edge') { const d = num(() => t.player.getDuration()); if (d) seekTo(t, Math.max(0, d - 15)); }
     if (b.dataset.a === 'audio') setAudio(t);
-    if (b.dataset.a === 'live') backToLive(t);
+    if (b.dataset.a === 'live') { verdict(t, '', ''); t.player.setChannel(t.channel); }
   };
   tiles.push(t);
 }
 
-function addDelay(t, secs) {
-  if (t.pausing || t.state !== 'playing') return;
-  const before = lat(t.player);
-  t.pausing = true;
-  verdict(t, `Holding back ${secs}s…`, '');
+function seekBy(t, secs) { const c = num(() => t.player.getCurrentTime()); if (c != null) seekTo(t, Math.max(0, c + secs)); }
+function seekTo(t, target) {
+  t.player.seek(target);
+  t.check = { target, at: Date.now() };
+  verdict(t, 'Seeking to ' + fmt(target) + '…', '');
+}
+
+function holdLive(t, secs) {
+  if (t.state !== 'playing') return;
+  const before = num(() => t.player.getCurrentTime());
   t.player.pause();
-  setTimeout(() => {
-    t.player.play();
-    t.pausing = false;
-    t.delay += secs;
-    // Give the player a few seconds to settle, then compare its lag behind the broadcaster.
-    t.test = { secs, before, at: Date.now() };
-  }, secs * 1000);
+  verdict(t, `Holding ${secs}s…`, '');
+  setTimeout(() => { t.player.play(); t.check = { live: true, before, secs, at: Date.now() }; }, secs * 1000);
 }
 
 function setAudio(t) {
@@ -106,39 +118,41 @@ function setAudio(t) {
   t.player.setVolume(1);
 }
 
-function backToLive(t) {
-  t.delay = 0; t.test = null;
-  verdict(t, '', '');
-  t.player.setChannel(t.channel);
-}
-
-function verdict(t, text, cls) {
-  const v = t.el.querySelector('.verdict');
-  v.textContent = text; v.className = 'verdict ' + cls;
-}
+function verdict(t, text, cls) { const v = t.el.querySelector('.verdict'); v.textContent = text; v.className = 'verdict ' + cls; }
 
 setInterval(() => {
   for (const t of tiles) {
-    const l = lat(t.player);
-    let cur = null; try { cur = t.player.getCurrentTime(); } catch {}
-    t.el.querySelector('.stats').innerHTML =
-      `state <b>${t.pausing ? 'held' : t.state}</b> · added delay <b>${t.delay}s</b><br>` +
-      `behind broadcaster <b>${l == null ? '–' : l.toFixed(1) + 's'}</b> · player time <b>${cur == null ? '–' : cur.toFixed(1)}</b>`;
+    const cur = num(() => t.player.getCurrentTime());
+    let line;
+    if (t.vod) {
+      const dur = num(() => t.player.getDuration());
+      if (dur && t.firstDur == null) { t.firstDur = dur; t.firstDurAt = Date.now(); }
+      if (dur && t.firstDur != null && dur > t.firstDur + 5) t.grew = true;
+      const waited = t.firstDurAt ? Math.round((Date.now() - t.firstDurAt) / 1000) : 0;
+      line = `state <b>${t.state}</b> · at <b>${fmt(cur)}</b> of <b>${fmt(dur)}</b><br>` +
+        `behind VOD end <b>${dur && cur != null ? Math.max(0, dur - cur).toFixed(0) + 's' : '–'}</b> · VOD length ` +
+        `<b>${t.grew ? 'growing ✓' : waited > 120 ? 'not growing after ' + waited + 's ✗' : 'watching (' + waited + 's)'}</b>`;
+    } else {
+      const l = lat(t.player);
+      line = `state <b>${t.state}</b> · player time <b>${cur == null ? '–' : cur.toFixed(1)}</b><br>behind broadcaster <b>${l == null ? '–' : l.toFixed(1) + 's'}</b>`;
+    }
+    t.el.querySelector('.stats').innerHTML = line;
 
-    if (t.test && Date.now() - t.test.at > 6000 && t.state === 'playing') {
-      const { secs, before } = t.test; t.test = null;
-      if (l == null || before == null) {
-        verdict(t, `? No latency figure from Twitch. Judge by eye/ear: is it ${secs}s behind now?`, '');
+    if (t.check && Date.now() - t.check.at > 4000 && t.state === 'playing' && cur != null) {
+      const c = t.check; t.check = null;
+      if (c.live) {
+        // Player time only counts while playing, so holding it should NOT move it forward by the pause length.
+        verdict(t, `Player time moved ${(cur - c.before).toFixed(1)}s across a ${c.secs}s pause (+4s playing)`, '');
       } else {
-        const gained = l - before;
-        if (gained > secs * 0.6) verdict(t, `✓ held: ${gained.toFixed(1)}s further behind (wanted ${secs}s)`, 'ok');
-        else verdict(t, `✗ jumped to live: only ${gained.toFixed(1)}s further behind (wanted ${secs}s)`, 'bad');
+        const elapsed = (Date.now() - c.at) / 1000;
+        if (cur >= c.target - 2 && cur <= c.target + elapsed + 2) verdict(t, `✓ seek worked: now at ${fmt(cur)} (asked for ${fmt(c.target)})`, 'ok');
+        else verdict(t, `✗ seek missed: now at ${fmt(cur)}, asked for ${fmt(c.target)}`, 'bad');
       }
     }
   }
 }, 500);
 
-chans.forEach(makeTile);
+items.forEach(makeTile);
 </script>
 </body>
 </html>
