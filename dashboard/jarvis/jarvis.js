@@ -449,16 +449,75 @@
     fill("mcList", [li(m.starting ? "Starting up" : m.running ? "Running" : "Off", m.running ? ((m.online || 0) + " of " + (m.max || "?") + " playing" + (m.players && m.players.length ? ": " + m.players.join(", ") : "")) : "Ask Jarvis to start it", m.running ? "live-mc" : "")]);
   }
 
+  /* Claude panel (2026-12-18): jobs handed to Claude Code, live while one runs (every 5 s), with what it did, its files and its commits */
+  let claudeTimer = null, claudeOpen = new Set();
+  const CLAUDE_ICON = { fixed: "✅", unconfirmed: "🟡", "not fixed": "⚠️", answered: "💬" };
+  async function renderClaude(body) {
+    clearTimeout(claudeTimer);
+    const r = await api("claude/jobs");
+    if (sheetKind !== "claude") return;
+    body.replaceChildren();
+    if (!r.ok) { body.append(el("p", "hint", r.data.error || "Couldn't load Claude's jobs.")); return; }
+    if (r.data.allowance_said) body.append(el("p", "claude-meter", r.data.allowance_said));
+    const jobs = r.data.jobs || [];
+    if (!jobs.length) body.append(el("p", "hint", 'No jobs yet. Say "get Claude to…" and what you want done, with a screenshot if it helps.'));
+    const when = t => t ? new Date(t * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "";
+    jobs.forEach((j, i) => {
+      const live = ["queued", "running", "answered"].includes(j.state), open = live || j.state === "waiting" || claudeOpen.has(j.id) || (i === 0 && !claudeOpen.size);
+      const card = el("details", "item claude-job " + j.state); card.open = open;
+      card.addEventListener("toggle", () => { card.open ? claudeOpen.add(j.id) : claudeOpen.delete(j.id); });
+      const icon = j.state === "running" ? "🛠" : j.state === "queued" || j.state === "answered" ? "⏳" : j.state === "waiting" ? "❓" : j.state === "failed" ? "⚠️" : j.state === "cancelled" ? "⛔" : (CLAUDE_ICON[j.status] || "✅");
+      const sum = el("summary"); sum.append(el("span", "tag", icon + " " + when(j.ended || j.started || j.at)), el("b", "", j.headline || j.task));
+      if (j.headline) sum.append(el("span", "", j.task));
+      card.append(sum);
+      if (j.held_until) card.append(el("p", "hint", "Waiting for your Claude allowance to reset at " + new Date(j.held_until * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + "."));
+      if (j.files_in.length) card.append(el("small", "claude-files-in", "📎 " + j.files_in.join(", ")));
+      if (live && j.steps.length) { const ul = el("ul", "claude-steps"); j.steps.forEach((s, k) => ul.append(el("li", k === j.steps.length - 1 && j.state === "running" ? "now" : "", s))); card.append(ul); }
+      if (j.state === "waiting" && j.question) card.append(el("p", "claude-q", j.question));
+      if (j.points.length) { const ul = el("ul", "claude-points"); j.points.forEach(p => ul.append(el("li", "", p))); card.append(ul); }
+      if (j.body) card.append(el("pre", "claude-body", j.body));
+      if (j.details) { const d = el("details", "claude-more"); d.append(el("summary", "", "Full details"), el("p", "", j.details)); card.append(d); }
+      if (j.commits.length) {
+        const c = el("div", "claude-commits"); c.append(el("small", "", "WHAT CHANGED"));
+        j.commits.forEach(x => { const a = el("a", "", x.sha + "  " + x.subject); a.href = "https://github.com/Daniellawton1807-dot/" + x.repo + "/commit/" + x.sha; a.target = "_blank"; a.rel = "noopener noreferrer"; c.append(a); });
+        card.append(c);
+      }
+      j.files_out.forEach(f => {
+        const b = el("button", "act", "⬇ " + f.name + " · " + f.size); b.type = "button";
+        b.addEventListener("click", async () => {
+          const res = await fetch("/api/jarvis/claude/file/" + encodeURIComponent(j.id) + "/" + encodeURIComponent(f.name), { headers: { "x-jarvis-session": session, "x-jarvis-device": device } }).catch(() => null);
+          if (!res || !res.ok) { b.textContent = "Couldn't download"; return; }
+          const a = document.createElement("a"); a.href = URL.createObjectURL(await res.blob()); a.download = f.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        });
+        card.append(b);
+      });
+      const acts = el("div", "hist-acts");
+      const act = (text, fn, cls) => { const b = el("button", "act" + (cls ? " " + cls : ""), text); b.type = "button"; b.addEventListener("click", fn); acts.append(b); return b; };
+      if (live) act("⛔ STOP", async () => { await api("claude/jobs", { id: j.id, action: "stop" }); renderClaude(body); }, "warn");
+      else if (j.state !== "cancelled") {
+        const box = el("input", "claude-reply"); box.placeholder = j.state === "waiting" ? "Your answer" : "Tell Claude more about this…"; box.maxLength = 1000;
+        const send = async text => { if (!text) return; const res = await api("claude/jobs", { id: j.id, action: "reply", text }); box.value = ""; box.placeholder = res.ok ? res.data.message : (res.data.error || "That didn't go through."); setTimeout(() => renderClaude(body), 800); };
+        box.addEventListener("keydown", e => { if (e.key === "Enter") send(box.value.trim()); });
+        if (j.state === "waiting") { act("👍 YES", () => send("Yes, go ahead")); act("✋ NO", () => send("No, leave it")); }
+        else if (j.status !== "answered") act("↩️ STILL BROKEN", () => send("It's still not fixed. Check it again."));
+        card.append(box);
+      }
+      if (acts.children.length) card.append(acts);
+      body.append(card);
+    });
+    if (jobs.some(j => ["queued", "running", "answered"].includes(j.state))) claudeTimer = setTimeout(() => { if (sheetKind === "claude") renderClaude(body); }, 5000);
+  }
+
   /* side sheet: status views and the live action panel */
   function openSheet(kind, title) {
     clearTimeout(panelTimer);
     sheetKind = kind; $("sheetTitle").textContent = title; $("sheet").hidden = false;
     if (kind !== "action") renderSheet();
   }
-  function closeSheet() { clearTimeout(panelTimer); sheetKind = null; $("sheet").hidden = true; }
+  function closeSheet() { clearTimeout(panelTimer); clearTimeout(claudeTimer); sheetKind = null; $("sheet").hidden = true; }
   $("sheetClose").addEventListener("click", closeSheet);
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("sheet").hidden) closeSheet(); });
-  document.querySelectorAll("[data-sheet]").forEach(b => b.addEventListener("click", () => openSheet(b.dataset.sheet, { log: "ACTIVITY", history: "HISTORY", settings: "SETTINGS" }[b.dataset.sheet])));
+  document.querySelectorAll("[data-sheet]").forEach(b => b.addEventListener("click", () => openSheet(b.dataset.sheet, { log: "ACTIVITY", history: "HISTORY", settings: "SETTINGS", claude: "CLAUDE" }[b.dataset.sheet])));
 
   function renderSheet() {
     const body = $("sheetBody"); body.replaceChildren();
@@ -487,6 +546,8 @@
         if (acts.children.length) r.append(acts);
         body.append(r);
       });
+    } else if (sheetKind === "claude") {
+      renderClaude(body);
     } else if (sheetKind === "settings") {
       renderSettings(body);
     } else if (sheetKind === "log") {

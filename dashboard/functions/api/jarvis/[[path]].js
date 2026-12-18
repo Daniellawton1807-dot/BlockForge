@@ -2,7 +2,7 @@ import { json, loginConfigured, readJsonBody, validRequestOrigin, validSession }
 
 // Jarvis (~/vault-claude/jarvis on the server), through the private bridge. Needs the Homebase sign-in;
 // Jarvis then asks for its own PIN. The bridge Worker holds the token, so it never reaches this code or the browser.
-const ROUTES = { GET: /^(state|events|today|brain|settings|upkeep|throttle|twin|tts\/[a-f0-9]{40}|img\/[A-Za-z0-9]{1,64}|claude\/file\/[\w-]{8,40}\/[^/]{1,200})$/, POST: /^(pin|chat|confirm|stt|vision|tts|control|settings|upkeep|throttle|twin|streamer\/play|attach)$/ };
+const ROUTES = { GET: /^(state|events|today|brain|settings|upkeep|throttle|twin|tts\/[a-f0-9]{40}|img\/[A-Za-z0-9]{1,64}|claude\/file\/[\w-]{8,40}\/[^/]{1,200}|claude\/jobs)$/, POST: /^(pin|chat|confirm|stt|vision|tts|control|settings|upkeep|throttle|twin|streamer\/play|attach|claude\/jobs)$/ };
 // attach: one file for Jarvis (📎, paste or drop on the Jarvis page, 2026-12-18), streamed through, 95 MB at most. claude/file: one Claude made.
 const ATTACH_MAX = 95 * 1024 * 1024;
 // upkeep: the server checks on Needs attention (Daniel, 2026-12-03). Jarvis answers it on the Homebase sign-in alone, without his PIN.

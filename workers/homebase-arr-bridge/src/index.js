@@ -139,7 +139,7 @@ async function glances(request, env, path) {
 }
 
 // Jarvis: the Pages Function has already checked the Homebase sign-in. Only this Worker holds JARVIS_TOKEN.
-const JARVIS_PATHS = new RegExp("^(state|events|today|brain|settings|control|pin|chat|confirm|stt|vision|tts|upkeep|throttle|twin|photos|netrate|streamer/play|attach|tts/[a-f0-9]{40}|img/[A-Za-z0-9]{1,64}|claude/file/[\\w-]{8,40}/[A-Za-z0-9._~%()!'*-]{1,600})$");
+const JARVIS_PATHS = new RegExp("^(state|events|today|brain|settings|control|pin|chat|confirm|stt|vision|tts|upkeep|throttle|twin|photos|netrate|streamer/play|attach|claude/jobs|tts/[a-f0-9]{40}|img/[A-Za-z0-9]{1,64}|claude/file/[\\w-]{8,40}/[A-Za-z0-9._~%()!'*-]{1,600})$");
 const JARVIS_ATTACH_MAX = 95 * 1024 * 1024;  // one file for Jarvis from the page, streamed through (2026-12-18)
 async function jarvis(request, env, path) {
   const method = request.method.toUpperCase();

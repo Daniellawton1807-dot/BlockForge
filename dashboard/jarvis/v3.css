@@ -288,3 +288,24 @@ body.v3 .stage.result-window.fit{bottom:auto;max-height:calc(100dvh - var(--resu
 body.dropping::after{content:"Drop files for Jarvis";position:fixed;inset:12px;z-index:90;display:grid;place-items:center;border:2px dashed #5cc6f2;border-radius:24px;
   background:#04121acc;color:#9fe3ff;font:600 1.3rem/1 system-ui;letter-spacing:.08em;pointer-events:none}
 @media (max-width:700px){body.v3 .command .screen-share{display:none}}  /* phones can't share a screen; room for 📎 (2026-12-18) */
+
+/* Claude panel (2026-12-18) */
+.claude-meter{margin:0 0 12px;padding:8px 12px;border-radius:12px;background:#5cc6f214;color:#9fe3ff;font-size:.85rem}
+.claude-job{display:block;padding:12px 14px}
+.claude-job>summary{cursor:pointer;list-style:none;display:grid;gap:3px}
+.claude-job>summary::-webkit-details-marker{display:none}
+.claude-job>summary span:last-child:not(.tag){opacity:.65;font-size:.85rem}
+.claude-job.running{border-color:#5cc6f288}
+.claude-job.waiting{border-color:#f5b94288}
+.claude-steps,.claude-points{margin:10px 0 4px;padding-left:18px;display:grid;gap:4px;font-size:.88rem}
+.claude-steps li{opacity:.6}.claude-steps li.now{opacity:1;color:#9fe3ff}
+.claude-steps li.now::after{content:" …";animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+.claude-q{margin:10px 0;padding:10px 12px;border-radius:10px;background:#f5b9421a;color:#ffd98a}
+.claude-body{white-space:pre-wrap;font:inherit;font-size:.9rem;margin:10px 0;padding:10px 12px;border-radius:10px;background:#ffffff0a;max-height:320px;overflow:auto}
+.claude-more{margin:6px 0;font-size:.85rem;opacity:.8}.claude-more summary{cursor:pointer}
+.claude-commits{display:grid;gap:3px;margin:10px 0;font-size:.8rem}
+.claude-commits a{color:#9fe3ff;text-decoration:none;font-family:ui-monospace,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.claude-files-in{display:block;margin-top:8px;opacity:.6}
+.claude-job .act{margin:6px 6px 0 0}
+.claude-reply{width:100%;margin-top:10px;padding:9px 12px;border-radius:10px;border:1px solid #2A2E35;background:#0b0d10;color:inherit;font:inherit}
