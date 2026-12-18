@@ -67,9 +67,10 @@ async function autopilot(request, env, path) {
     return new Response(body, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
   }
   if (path === "verify" && request.method === "POST") {
-    // Homebase asks whether a scheduled run's token is the one this Worker sent
-    const given = new TextEncoder().encode(request.headers.get("x-autopilot-token") || "");
-    const want = new TextEncoder().encode(String(env.AUTOPILOT_TOKEN || ""));
+    // Homebase asks whether a scheduled run's token is the one this Worker sent, or whether a call from Jarvis carries Jarvis's token
+    const jarvisCall = request.headers.has("x-jarvis-token");
+    const given = new TextEncoder().encode(request.headers.get(jarvisCall ? "x-jarvis-token" : "x-autopilot-token") || "");
+    const want = new TextEncoder().encode(String((jarvisCall ? env.JARVIS_TOKEN : env.AUTOPILOT_TOKEN) || ""));
     let same = want.length > 0 && given.length === want.length;
     for (let i = 0; i < want.length; i++) same = same && given[i] === want[i];
     return json({ ok: same }, same ? 200 : 403);

@@ -71,6 +71,13 @@ export async function verifyRunToken(env, token) {
   return Boolean(response?.ok);
 }
 
+// Jarvis's own calls (api/autopilot/jarvis.js): the Worker compares its token with JARVIS_TOKEN
+export async function verifyJarvisToken(env, token) {
+  if (!token || token.length > 256) return false;
+  const response = await bridge(env, "verify", { method: "POST", headers: { "x-jarvis-token": token } }).catch(() => null);
+  return Boolean(response?.ok);
+}
+
 // ---------- Sonarr/Radarr messages in plain English ----------
 const REASONS = [
   [/not an upgrade|not a (quality |custom format )?upgrade|same or better|existing file .* (meets|better)/i, "You already have this in the same or better quality."],
