@@ -53,7 +53,7 @@ $('#chans').onkeydown = e => { if (e.key === 'Enter') $('#load').click(); };
 const tiles = [];
 
 function lat(p) {
-  try { const s = p.getPlaybackStats(); return s && typeof s.hlsLatencyBroadcaster === 'number' ? s.hlsLatencyBroadcaster : null; }
+  try { const s = p.getPlaybackStats(); return s && typeof s.hlsLatencyBroadcaster === 'number' && s.hlsLatencyBroadcaster > 0 ? s.hlsLatencyBroadcaster : null; }
   catch { return null; }
 }
 
