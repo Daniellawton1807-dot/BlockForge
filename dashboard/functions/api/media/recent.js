@@ -57,7 +57,14 @@ export async function onRequest({ request, env }) {
     return { items: imported, events: [...historyEvents, ...healthEvents] };
   }));
 
-  const items = results.flatMap(result => result.items).sort((a,b) => Date.parse(b.date || 0) - Date.parse(a.date || 0)).slice(0, 40);
+  // The same show can sit in more than one Sonarr/Radarr (Daniel's and a family member's): list each episode/film once, newest first.
+  const seen = new Set();
+  const items = results.flatMap(result => result.items).sort((a,b) => Date.parse(b.date || 0) - Date.parse(a.date || 0)).filter(item => {
+    const key = [item.mediaType, item.title.toLowerCase().replace(/\s+/g, " ").trim(), item.mediaType === "tv" ? (item.episodeLabel || item.episodeTitle.toLowerCase()) : ""].join("|");
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, 40);
   const events = results.flatMap(result => result.events).sort((a,b) => Date.parse(b.date || 0) - Date.parse(a.date || 0)).slice(0, 40);
   return json({ items, events });
 }
