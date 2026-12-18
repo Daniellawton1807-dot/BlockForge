@@ -1671,7 +1671,7 @@
       chip.append(x); box.append(chip);
     });
     placeTray();
-    $("command").placeholder = tray.length ? "Say what to do with " + (tray.length === 1 ? "it" : "them") + " (\"get Claude to…\")" : "Ask Jarvis anything";
+    $("command").placeholder = tray.length ? (window.innerWidth < 700 ? "What should I do with " + (tray.length === 1 ? "it?" : "them?") : "Say what to do with " + (tray.length === 1 ? "it" : "them") + " (\"get Claude to…\")") : "Ask Jarvis anything";
   }
   function placeTray() {   // just above the command bar, wherever this layout puts it
     const box = $("attachTray"), r = $("commandForm").getBoundingClientRect();

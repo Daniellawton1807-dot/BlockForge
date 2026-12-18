@@ -287,3 +287,4 @@ body.v3 .stage.result-window.fit{bottom:auto;max-height:calc(100dvh - var(--resu
 @keyframes chip-in{from{opacity:0;transform:translateY(6px) scale(.96)}to{opacity:1;transform:none}}
 body.dropping::after{content:"Drop files for Jarvis";position:fixed;inset:12px;z-index:90;display:grid;place-items:center;border:2px dashed #5cc6f2;border-radius:24px;
   background:#04121acc;color:#9fe3ff;font:600 1.3rem/1 system-ui;letter-spacing:.08em;pointer-events:none}
+@media (max-width:700px){body.v3 .command .screen-share{display:none}}  /* phones can't share a screen; room for 📎 (2026-12-18) */
