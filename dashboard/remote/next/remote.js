@@ -4,6 +4,7 @@
    Built with DOM nodes and textContent only. */
 (() => {
   const { $, el, api, gate, TVS, TV_SUFFIX, store, errorText } = Hub;
+  // 2026-12-19: one console (now playing + the remote) for the TV picked, a clickpad or touchpad, and a live connection for the presses
   const NS = "http://www.w3.org/2000/svg";
   const ICON = {
     prev: "M6 5h2v14H6zM20 5v14L9 12z", next: "M16 5h2v14h-2zM4 5v14l11-7z", play: "M8 5v14l11-7z", pause: "M7 5h3.5v14H7zM13.5 5H17v14h-3.5z",
@@ -15,7 +16,10 @@
     mute: "M3 9v6h4l5 5V4L7 9zm13.6 3 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4z",
     power: "M13 3h-2v10h2zm4.8 2.2-1.4 1.4A7 7 0 1 1 7.6 6.6L6.2 5.2A9 9 0 1 0 17.8 5.2z", tv: "M3 5h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7l1 2h2v1H8v-1h2l1-2H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z",
     audio: "M12 3a9 9 0 0 0-9 9v7a3 3 0 0 0 3 3h1v-8H5v-2a7 7 0 0 1 14 0v2h-2v8h1a3 3 0 0 0 3-3v-7a9 9 0 0 0-9-9z", subs: "M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zM6 12h3v2H6zm9 4H6v-2h9zm3 0h-1v-2h1zm0-4h-7v-2h7z",
-    list: "M4 6h2v2H4zm4 0h12v2H8zM4 11h2v2H4zm4 0h12v2H8zM4 16h2v2H4zm4 0h12v2H8z", moon: "M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z", skip: "M5 5v14l8-7zm8 0v14l8-7z", check: "M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z", x: "M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z", plus: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"
+    list: "M4 6h2v2H4zm4 0h12v2H8zM4 11h2v2H4zm4 0h12v2H8zM4 16h2v2H4zm4 0h12v2H8z", moon: "M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z", skip: "M5 5v14l8-7zm8 0v14l8-7z", check: "M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z", x: "M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z", plus: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z",
+    kbd: "M20 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm-9 3h2v2h-2zm0 3h2v2h-2zM8 8h2v2H8zm0 3h2v2H8zm-3 0h2v2H5zm0-3h2v2H5zm11 8H8v-2h8zm0-5h-2v-2h2zm0-3h-2V8h2zm3 3h-2v-2h2zm0-3h-2V8h2z",
+    apps: "M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z", pad: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 6a4 4 0 1 1 0 8 4 4 0 0 1 0-8z", hand: "M7 3h10a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zm5 9a2 2 0 1 0 0-.01z",
+    minus: "M5 11h14v2H5z", pp: "M3 5v14l8-7zm10 0h3v14h-3zm5 0h3v14h-3z"
   };
   const svg = (n, cls = "i") => { const s = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", cls); p.setAttribute("d", ICON[n] || ""); s.append(p); return s; };
   const haptic = (ms = 8) => { try { navigator.vibrate?.(ms); } catch {} };
@@ -82,7 +86,7 @@
   async function refresh(key = tv) {
     const r = await api("/api/tv/api/status?tv=" + encodeURIComponent(key));
     if (!r.ok) { if (key === tv) { $("rmStateText").textContent = r.status === 401 ? "Signed out" : "Can't reach the TVs"; } return; }
-    ST[key] = { data: r.data, at: Date.now() }; drawTvs(); if (key === tv) render();
+    ST[key] = { data: r.data, at: Date.now() }; drawTvs(); if (key === tv) { render(); drawDevice(); }
   }
   const refreshAll = () => Promise.all(Object.keys(TVS).map(k => refresh(k)));
 
@@ -99,8 +103,9 @@
       const u = b.querySelector("u"); u.style.width = p?.runtime ? Math.min(100, 100 * posOf(k) / p.runtime) + "%" : "0";
     }
   }
+  function drawDevice() { const d = ST[tv]?.data, p = d?.playing; $("rmDevName").textContent = SHORT[tv] + " TV"; $("rmDevDot").className = p ? (p.paused ? "paused" : "playing") : d?.online ? "online" : ""; }
   function setTv(key) {
-    tv = key; store.set("jr_tv", key); lastThumb = null; closeMenu(); render(); drawTvs(); drawTarget(); refresh(key); $("rmVol").hidden = true; loadVolume();
+    tv = key; store.set("jr_tv", key); drawDevice(); lastThumb = null; closeMenu(); render(); drawTvs(); drawTarget(); refresh(key); $("rmVol").hidden = true; loadVolume();
   }
 
   // ---------- the now-playing hero ----------
@@ -229,37 +234,131 @@
     if (!box.children.length) box.append(el("p", "hint", "Nothing to show yet. Say what to play above."));
   }
 
-  // ---------- the pad ----------
-  let queue = Promise.resolve(), waiting = 0;
-  function press(key, droppable = false) {
-    if (droppable && waiting > 3) return; haptic(8); waiting++;
-    queue = queue.then(() => api("/api/tv/api/key", { method: "POST", body: { tv, key } })).then(r => { if (!r.ok || (r.data.reply && r.data.reply !== "ok")) say(errorText(r, "The TV didn't answer."), "error"); }).finally(() => waiting--);
+  // ---------- the live link: one WebSocket while the remote is open (2026-12-19), plain requests if it can't open ----------
+  // Over the socket every press goes at once (the bridge keeps them in order and merges a burst). Without it, a press goes at once
+  // too, and any that pile up while one is on its way go together in the next request, in order, instead of one by one.
+  const Link = { ws: null, open: false, id: 0, wait: new Map(), retry: 1000, pinger: null, buf: [], busy: false, last: null };
+  function linkState(text, tone) { const b = $("rmLink"); b.className = "dv-link " + (tone || ""); b.lastChild.textContent = text; }
+  function connect() {
+    if (Link.ws && Link.ws.readyState <= 1) return;
+    let ws; try { ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/api/tv/ws"); } catch { linkState("Standard connection", "std"); return; }
+    Link.ws = ws;
+    ws.onopen = () => { Link.open = true; Link.retry = 1000; linkState(Link.last ? `Live · ${Link.last} ms` : "Live", "live"); clearInterval(Link.pinger); Link.pinger = setInterval(() => { if (!document.hidden) ping(); }, 40000); ping(); };
+    ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } const w = Link.wait.get(m.id); if (!w) return; Link.wait.delete(m.id); clearTimeout(w.t); w.done(m); };
+    ws.onclose = () => { Link.open = false; clearInterval(Link.pinger); for (const [, w] of Link.wait) { clearTimeout(w.t); w.done(null); } Link.wait.clear(); if (Link.ws === ws) Link.ws = null;
+      linkState("Standard connection", "std"); if (!document.hidden) setTimeout(connect, Link.retry); Link.retry = Math.min(15000, Link.retry * 2); };
   }
+  function viaSocket(msg, timeout = 4000) {
+    return new Promise(done => { const id = ++Link.id; Link.wait.set(id, { done, t: setTimeout(() => { Link.wait.delete(id); done(null); try { Link.ws?.close(); } catch {} }, timeout) }); Link.ws.send(JSON.stringify({ id, ...msg })); });
+  }
+  async function ping() { if (!Link.open) return; const t = performance.now(), r = await viaSocket({ ping: true }, 5000); if (r?.pong) { Link.last = Math.round(performance.now() - t); linkState(`Live · ${Link.last} ms`, "live"); } }
+  function sent(ms, ok, reply) {
+    if (!ok) { linkState(reply || "The TV didn't answer", "bad"); $("rmDevice")?.classList.add("err"); setTimeout(() => $("rmDevice")?.classList.remove("err"), 700); say(reply || "The TV didn't answer.", "error"); return; }
+    Link.last = ms; linkState(`${Link.open ? "Live" : "Sent"} · ${ms} ms`, Link.open ? "live" : "std");
+  }
+  function press(key, droppable = false) {
+    haptic(8); pulse();
+    if (Link.open) {
+      const t = performance.now();
+      viaSocket({ tv, keys: [key] }).then(m => { if (!m) return httpKeys([key]); sent(Math.round(performance.now() - t), m.ok && (!m.reply || m.reply === "ok"), m.reply !== "ok" ? m.reply : ""); });
+      return;
+    }
+    if (droppable && Link.buf.length > 6) return;
+    Link.buf.push(key); flushHttp();
+  }
+  async function flushHttp() {
+    if (Link.busy || !Link.buf.length) return;
+    Link.busy = true; const keys = Link.buf.splice(0, 20);
+    await httpKeys(keys); Link.busy = false; flushHttp();
+  }
+  async function httpKeys(keys) {
+    const t = performance.now(), r = await api("/api/tv/api/key", { method: "POST", body: { tv, keys } });
+    const ok = r.ok && (!r.data.reply || r.data.reply === "ok"); sent(Math.round(performance.now() - t), ok, ok ? "" : errorText(r, "The TV didn't answer."));
+    if (!Link.open) connect();
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) connect(); });
+  const pulse = () => { const d = $("rmLink"); d.classList.remove("tick"); void d.offsetWidth; d.classList.add("tick"); };
+
+  // ---------- the device: clickpad or touchpad, keys, volume rocker, power, extras ----------
   const REPEAT = new Set(["up", "down", "left", "right", "voldown", "volup"]);
-  function key(box, k, icon, label, cls = "") {
-    const b = el("button", "pk " + cls); b.type = "button"; b.dataset.key = k; b.setAttribute("aria-label", label); if (icon) b.append(svg(icon)); if (cls.includes("txt") || !icon) b.append(el("span", null, label)); box.append(b);
+  function holdable(b, k, onTap) {   // press at once; arrows and volume repeat while held
     let timer = null; const stop = () => { clearTimeout(timer); clearInterval(timer); timer = null; b.classList.remove("hit"); };
-    b.addEventListener("pointerdown", e => { e.preventDefault(); b.classList.add("hit"); press(k); if (REPEAT.has(k)) timer = setTimeout(() => { timer = setInterval(() => press(k), 200); }, 420); });
+    b.addEventListener("pointerdown", e => { e.preventDefault(); b.classList.add("hit"); (onTap || (() => press(k)))(); if (REPEAT.has(k)) timer = setTimeout(() => { timer = setInterval(() => press(k), 160); }, 400); });
     ["pointerup", "pointerleave", "pointercancel"].forEach(ev => b.addEventListener(ev, stop)); b.addEventListener("contextmenu", e => e.preventDefault()); return b;
   }
-  function buildPad() {
-    const d = $("rmDpad"); key(d, "up", "up", "Up", "u"); key(d, "left", "left", "Left", "l"); key(d, "ok", null, "OK", "ok"); key(d, "right", "right", "Right", "r"); key(d, "down", "down", "Down", "dn");
-    const r3 = $("rmRow3"); key(r3, "back", "ret", "Back", "txt"); key(r3, "home", "home", "Home", "txt"); key(r3, "menu", "menu", "Menu", "txt");
-    const r4 = $("rmRow4"); key(r4, "voldown", "vdown", "Vol −", "txt"); key(r4, "mute", "mute", "Mute", "txt"); key(r4, "volup", "vup", "Vol +", "txt"); key(r4, "power", "power", "Power", "txt pw");
+  function key(box, k, icon, label, cls = "") {
+    const b = el("button", "pk " + cls); b.type = "button"; b.dataset.key = k; b.setAttribute("aria-label", label); if (icon) b.append(svg(icon)); if (cls.includes("txt")) b.append(el("span", null, label)); box.append(b);
+    return holdable(b, k);
   }
-  function setMode(mode) { store.set("jr_padmode", mode); document.querySelectorAll("#rmMode button").forEach(b => b.classList.toggle("on", b.dataset.mode === mode)); $("rmTouch").hidden = mode !== "swipe"; $("rmDpad").hidden = mode === "swipe"; }
-  document.querySelectorAll("#rmMode button").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+  // the clickpad: the ring's edge moves (the side you press glows), the middle is OK; hold an edge to keep moving
+  function buildClickpad() {
+    const pad = $("rmDpad"), ring = pad.querySelector(".ring"), glow = pad.querySelector(".glow"), ctr = pad.querySelector(".ctr");
+    let timer = null;
+    const zone = e => { const r = pad.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2; if (Math.hypot(x, y) < r.width * 0.21) return ["ok", 0];
+      const a = Math.atan2(y, x) * 180 / Math.PI; return [Math.abs(x) > Math.abs(y) ? (x > 0 ? "right" : "left") : (y > 0 ? "down" : "up"), { right: 90, down: 180, left: 270, up: 0 }[Math.abs(x) > Math.abs(y) ? (x > 0 ? "right" : "left") : (y > 0 ? "down" : "up")]]; };
+    const stop = () => { clearTimeout(timer); clearInterval(timer); timer = null; pad.classList.remove("dir", "ok"); };
+    pad.addEventListener("pointerdown", e => {
+      e.preventDefault(); const [k, deg] = zone(e); pad.style.setProperty("--a", deg + "deg"); pad.classList.add(k === "ok" ? "ok" : "dir"); press(k);
+      if (k !== "ok") timer = setTimeout(() => { timer = setInterval(() => press(k), 160); }, 400);
+    });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(ev => pad.addEventListener(ev, stop)); pad.addEventListener("contextmenu", e => e.preventDefault());
+    ctr.append(el("span", null, "OK"));
+  }
+  function buildKeys() {
+    const k = $("rmKeys"); k.replaceChildren();
+    const left = el("div", "col"), mid = el("div", "col"), rock = el("div", "rocker");
+    key(left, "back", "ret", "Back"); key(left, "playpause", "pp", "Play or pause");
+    key(mid, "home", "tv", "Home"); key(mid, "mute", "mute", "Mute");
+    const up = el("button", "pk"); up.type = "button"; up.dataset.key = "volup"; up.setAttribute("aria-label", "Volume up"); up.append(svg("plus")); rock.append(up); holdable(up, "volup");
+    rock.append(el("i"));
+    const dn = el("button", "pk"); dn.type = "button"; dn.dataset.key = "voldown"; dn.setAttribute("aria-label", "Volume down"); dn.append(svg("minus")); rock.append(dn); holdable(dn, "voldown");
+    k.append(left, mid, rock);
+    [up, dn, k.querySelector("[data-key=mute]")].forEach(b => b.addEventListener("pointerup", () => setTimeout(loadVolume, 1500)));
+    // the power button: a tap switches the TV on or off (a TV that's off still turns on: the Apple TV wakes, the Samsung through SmartThings); hold for a sleep timer
+    const pw = $("rmPower"); pw.append(svg("power")); let held = null, long = false;
+    pw.addEventListener("pointerdown", e => { e.preventDefault(); long = false; pw.classList.add("hit"); held = setTimeout(() => { long = true; haptic(14); sleepMenu(pw); }, 550); });
+    pw.addEventListener("pointerup", () => { clearTimeout(held); pw.classList.remove("hit"); if (!long) press("power"); });
+    ["pointerleave", "pointercancel"].forEach(ev => pw.addEventListener(ev, () => { clearTimeout(held); pw.classList.remove("hit"); }));
+    pw.addEventListener("contextmenu", e => e.preventDefault());
+    // extras
+    const x = $("rmExtras"); x.replaceChildren();
+    const extra = (icon, label, fn) => { const b = el("button", "rm-tool"); b.type = "button"; b.append(svg(icon), el("span", null, label)); b.onclick = () => fn(b); x.append(b); return b; };
+    extra("kbd", "Keyboard", () => { const f = $("rmType"); f.hidden = !f.hidden; if (!f.hidden) $("rmTypeText").focus(); });
+    extra("apps", "Apps", openApps);
+    holdable(extra("menu", "Menu", () => {}), "menu");
+    extra("moon", "Sleep", b => sleepMenu(b));
+  }
+  function sleepMenu(anchor) { menu(anchor, "Turn off playback in", [{ label: "Off", on: !cur()?.sleepAt, fn: () => setSleep(0) }, ...[15, 30, 45, 60, 90].map(m => ({ label: m + " minutes", fn: () => setSleep(m) }))]); }
+  const appCache = {};
+  async function openApps(anchor) {
+    const key = tv;
+    if (!appCache[key]) { menu(anchor, "Apps", [{ label: "Loading…", fn: () => {} }]); const r = await api("/api/tv/api/apps?tv=" + encodeURIComponent(key)); if (!r.ok) { closeMenu(); say(errorText(r, "Couldn't see that TV's apps."), "error"); return; } appCache[key] = r.data.apps || []; }
+    if (key !== tv) return;
+    const fav = /jellyfin|swiftfin|youtube|netflix|prime|disney|iplayer|itv|channel 4|all 4|now|apple tv|spotify|plex|twitch|f1/i;
+    const list = appCache[key].slice().sort((a, b) => (fav.test(b) - fav.test(a)) || a.localeCompare(b));
+    menu(anchor, "Open on " + SHORT[key], list.map(name => ({ label: name, fn: async () => { const r = await api("/api/tv/api/openapp", { method: "POST", body: { tv: key, app: name } }); say(r.ok ? (r.data.reply || "Opening " + name + ".") : errorText(r, "Couldn't open that."), r.ok ? "" : "error"); } })));
+  }
+  function setMode(mode) {
+    store.set("jr_padmode", mode); document.querySelectorAll("#rmMode button").forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
+    $("rmTouch").hidden = mode !== "swipe"; $("rmDpad").hidden = mode === "swipe";
+  }
+  function buildPad() {
+    buildClickpad(); buildKeys();
+    const [c, t] = document.querySelectorAll("#rmMode button"); c.append(svg("pad")); t.append(svg("hand"));
+    document.querySelectorAll("#rmMode button").forEach(b => b.onclick = () => { haptic(6); setMode(b.dataset.mode); });
+  }
+  // the touchpad: swipe to move (a long drag keeps moving, a step every 55 px), a quick flick moves once, a tap is OK
   const STEP = 55; let touch = null; const dir = (dx, dy) => Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up");
   const T = $("rmTouch"), moveDot = e => { const r = T.getBoundingClientRect(); $("rmDot").style.left = (e.clientX - r.left) + "px"; $("rmDot").style.top = (e.clientY - r.top) + "px"; };
   T.addEventListener("pointerdown", e => { e.preventDefault(); T.setPointerCapture(e.pointerId); touch = { x: e.clientX, y: e.clientY, ax: e.clientX, ay: e.clientY, t: Date.now(), steps: 0 }; T.classList.add("active"); moveDot(e); });
-  T.addEventListener("pointermove", e => { if (!touch) return; moveDot(e); const dx = e.clientX - touch.ax, dy = e.clientY - touch.ay; if (Math.max(Math.abs(dx), Math.abs(dy)) < STEP) return; press(dir(dx, dy), true); touch.steps++; touch.ax = e.clientX; touch.ay = e.clientY; });
-  T.addEventListener("pointerup", e => { if (!touch) return; const dx = e.clientX - touch.x, dy = e.clientY - touch.y, dist = Math.hypot(dx, dy), quick = Date.now() - touch.t < 300; if (!touch.steps && dist < 10 && quick) press("ok"); else if (!touch.steps && dist >= 25 && quick) press(dir(dx, dy)); touch = null; T.classList.remove("active"); });
+  T.addEventListener("pointermove", e => { if (!touch) return; moveDot(e); const dx = e.clientX - touch.ax, dy = e.clientY - touch.ay; if (Math.max(Math.abs(dx), Math.abs(dy)) < STEP) return; const d = dir(dx, dy); press(d, true); T.dataset.d = d; touch.steps++; touch.ax = e.clientX; touch.ay = e.clientY; });
+  T.addEventListener("pointerup", e => { if (!touch) return; const dx = e.clientX - touch.x, dy = e.clientY - touch.y, dist = Math.hypot(dx, dy), quick = Date.now() - touch.t < 300; if (!touch.steps && dist < 10 && quick) { T.dataset.d = "ok"; press("ok"); } else if (!touch.steps && dist >= 25 && quick) { const d = dir(dx, dy); T.dataset.d = d; press(d); } touch = null; T.classList.remove("active"); });
   T.addEventListener("pointercancel", () => { touch = null; T.classList.remove("active"); });
   $("rmType").addEventListener("submit", async e => { e.preventDefault(); const text = $("rmTypeText").value; if (!text.trim()) return; $("rmTypeText").blur(); const r = await api("/api/tv/api/type", { method: "POST", body: { tv, text } }); say(r.ok ? r.data.reply : errorText(r, "Couldn't type that."), r.ok ? "" : "error"); if (r.ok) $("rmTypeText").value = ""; });
   const KEYMAP = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "ok", Escape: "back", h: "home", m: "menu", " ": "playpause", "+": "volup", "=": "volup", "-": "voldown" };
   document.addEventListener("keydown", e => {
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") || document.activeElement?.id === "rmSeek" || e.metaKey || e.ctrlKey || e.altKey || menuEl) return;
-    const k = KEYMAP[e.key]; if (!k) return; e.preventDefault(); if (k === "playpause") { $("rmPlay").click(); return; } press(k);
+    const k = KEYMAP[e.key]; if (!k) return; e.preventDefault(); press(k);
   });
 
   // ---------- volume slider (only a TV that can report and set an exact level; the others keep the buttons) ----------
@@ -276,12 +375,11 @@
     const r = await api("/api/tv/api/volume", { method: "POST", body: { tv, level } }); volBusy = false;
     if (!r.ok) { say(errorText(r, "Couldn't set the volume."), "error"); loadVolume(); }
   }
-  document.querySelectorAll("#rmRow4 [data-key^=vol], #rmRow4 [data-key=mute]").forEach(b => b.addEventListener("pointerup", () => setTimeout(loadVolume, 1800)));
 
   // ---------- start ----------
   buildPad(); drawTransport(); drawTarget(); drawShort(); setMode(store.get("jr_padmode", "buttons"));
   gate({ message: "Sign in to use the TV remote.", onReady() {
-    drawTvs(); setTv(tv); refreshAll(); loadRails(); clearInterval(poll);
+    drawTvs(); setTv(tv); refreshAll(); loadRails(); connect(); clearInterval(poll);
     poll = setInterval(() => { if (!document.hidden) refreshAll(); }, 4000);
   } });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshAll(); });

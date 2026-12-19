@@ -5,8 +5,8 @@ import { mcFull } from "../../_utils/mc-users.js";
 // the protected TVBOT_TOKEN Pages secret; the browser only ever sees this same-origin route.
 const ARR_BRIDGE_BINDING = "ARR_BRIDGE";
 const ROUTES = {
-  GET: new Set(["api/status", "api/volume", "api/foryou", "api/locate", "api/minecraft", "api/minecraft/mods", "api/minecraft/mod", "api/minecraft/modzip", "api/minecraft/history", "api/minecraft/players", "api/minecraft/backups", "api/sessions", "api/feedback", "api/librarycheck", "api/library", "api/discover", "api/watchdata", "img"]),
-  POST: new Set(["api/key", "api/type", "api/seek", "api/sleep", "api/volume", "api/track", "api/playhere", "api/minecraft", "api/minecraft/upload", "api/minecraft/delmod", "api/minecraft/restoremod", "api/feedback", "cmd"])
+  GET: new Set(["api/status", "api/volume", "api/foryou", "api/locate", "api/minecraft", "api/minecraft/mods", "api/minecraft/mod", "api/minecraft/modzip", "api/minecraft/history", "api/minecraft/players", "api/minecraft/backups", "api/sessions", "api/feedback", "api/librarycheck", "api/library", "api/discover", "api/watchdata", "api/apps", "img"]),
+  POST: new Set(["api/key", "api/type", "api/seek", "api/sleep", "api/volume", "api/track", "api/playhere", "api/minecraft", "api/minecraft/upload", "api/minecraft/delmod", "api/minecraft/restoremod", "api/feedback", "api/openapp", "cmd"])
 };
 
 // A mod file from the Minecraft page, streamed through to tvbot (which checks it and puts it in the server's mods folder)
@@ -37,7 +37,19 @@ const MINECRAFT_ONLY = {
   POST: new Set(["api/minecraft", "api/minecraft/upload", "api/minecraft/delmod", "api/minecraft/restoremod"])
 };
 
+// The Remote page's live connection (2026-12-19): signed in once here, then the bridge Worker carries the presses (see remoteSocket there)
+async function liveRemote(request, env) {
+  if ((request.headers.get("upgrade") || "").toLowerCase() !== "websocket") return json({ code: "upgrade_required", error: "Expected a WebSocket." }, 426);
+  const origin = request.headers.get("origin") || "";
+  if (origin && origin !== new URL(request.url).origin) return json({ code: "invalid_origin", error: "Request origin could not be verified." }, 403);
+  if (!loginConfigured(env) || !await validSession(request, env)) return json({ code: "login_required", error: "Sign in to use the remote." }, 401);
+  const token = String(env.TVBOT_TOKEN || "").trim();
+  if (!token || !env[ARR_BRIDGE_BINDING]) return json({ code: "tv_setup_required", error: "The remote isn't connected." }, 503);
+  return env[ARR_BRIDGE_BINDING].fetch(new Request("https://homebase-arr-bridge/ws", { headers: { upgrade: "websocket", "x-homebase-service": "tvbot", "x-tv-token": token } }));
+}
+
 export async function onRequest({ request, env, params }) {
+  if ((Array.isArray(params.path) ? params.path.join("/") : String(params.path || "")) === "ws") return liveRemote(request, env);
   const method = request.method.toUpperCase();
   if (!ROUTES[method]) return json({ code: "method_not_allowed", error: "Method not allowed." }, 405, { allow: "GET, POST" });
   if (method === "POST" && !validRequestOrigin(request)) return json({ code: "invalid_origin", error: "Request origin could not be verified." }, 403);

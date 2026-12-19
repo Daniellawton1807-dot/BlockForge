@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/aurora.css?v=au-8">
-<link rel="stylesheet" href="/remote/next/remote.css?v=rm-4">
+<link rel="stylesheet" href="/remote/next/remote.css?v=rm-5">
 </head>
 <body class="au" data-mood="calm">
 <div class="au-bg" aria-hidden="true"><i class="b b1"></i><i class="b b2"></i><i class="b b3"></i><i class="grain"></i></div>
@@ -43,57 +43,67 @@
 
   <div id="hubContent" hidden>
     <div class="rm-tvs rise" style="--i:1" id="rmTvs" role="group" aria-label="Choose a TV"></div>
-    <div class="rm-grid">
-      <div class="rm-main">
-        <section class="rm-np rise" style="--i:2" id="rmNp" aria-label="Now playing">
-          <div class="art" id="rmArt"></div>
-          <div class="in">
-            <div class="state" id="rmState"><i></i><span id="rmStateText">Connecting…</span></div>
-            <h2 id="rmTitle">Nothing playing</h2>
-            <p class="sub" id="rmSubT">Pick something below, or say what to play.</p>
-            <div class="skips" id="rmSkips" hidden></div>
-            <div class="seek" id="rmSeek" role="slider" aria-label="Position" tabindex="0"><div class="bar"><span class="seg" id="rmSegs"></span><i id="rmBar"></i><b id="rmKnob"></b><span class="chap" id="rmChaps"></span></div></div>
-            <div class="times"><span id="rmPos"></span><span id="rmEnds"></span><span id="rmLeft"></span></div>
-            <div class="transport">
-              <button class="rk" id="rmPrev" aria-label="Previous episode" type="button"></button>
-              <button class="rk" id="rmBack" aria-label="Back" type="button"></button>
-              <button class="rk big" id="rmPlay" aria-label="Play or pause" type="button"></button>
-              <button class="rk" id="rmFwd" aria-label="Forward" type="button"></button>
-              <button class="rk" id="rmNext" aria-label="Next episode" type="button"></button>
-            </div>
-            <div class="tools" id="rmTools"></div>
+
+    <!-- one console for the TV you picked: what's on it, and the remote that drives it (2026-12-19) -->
+    <section class="rm-console rise" style="--i:2" aria-label="TV console">
+      <section class="rm-np" id="rmNp" aria-label="Now playing">
+        <div class="art" id="rmArt"></div>
+        <div class="in">
+          <div class="state" id="rmState"><i></i><span id="rmStateText">Connecting…</span></div>
+          <h2 id="rmTitle">Nothing playing</h2>
+          <p class="sub" id="rmSubT">Pick something below, or say what to play.</p>
+          <div class="skips" id="rmSkips" hidden></div>
+          <div class="seek" id="rmSeek" role="slider" aria-label="Position" tabindex="0"><div class="bar"><span class="seg" id="rmSegs"></span><i id="rmBar"></i><b id="rmKnob"></b><span class="chap" id="rmChaps"></span></div></div>
+          <div class="times"><span id="rmPos"></span><span id="rmEnds"></span><span id="rmLeft"></span></div>
+          <div class="transport">
+            <button class="rk" id="rmPrev" aria-label="Previous episode" type="button"></button>
+            <button class="rk" id="rmBack" aria-label="Back" type="button"></button>
+            <button class="rk big" id="rmPlay" aria-label="Play or pause" type="button"></button>
+            <button class="rk" id="rmFwd" aria-label="Forward" type="button"></button>
+            <button class="rk" id="rmNext" aria-label="Next episode" type="button"></button>
           </div>
-        </section>
+          <div class="tools" id="rmTools"></div>
+        </div>
+      </section>
 
-        <section class="rm-card rise" style="--i:3" aria-label="Say a command">
-          <h3>Say what you want</h3>
-          <form class="say" id="rmSayForm">
-            <button type="button" class="rk mic" id="rmMic" aria-label="Speak a command"></button>
-            <input id="rmSay" placeholder="Pause, rewind 2 minutes, play The Flash…" autocomplete="off" enterkeyhint="go" aria-label="Command">
-            <button class="au-btn pri" type="submit">Send</button>
-          </form>
-          <div class="hint" id="rmHint"></div>
-          <div class="chips" id="rmShort"></div>
-        </section>
+      <section class="rm-device" id="rmDevice" aria-label="Remote">
+        <div class="dv-top">
+          <button class="dv-power" id="rmPower" type="button" aria-label="Power. Hold for a sleep timer"></button>
+          <div class="dv-name"><i id="rmDevDot"></i><span id="rmDevName">Remote</span></div>
+          <div class="dv-mode" id="rmMode" role="group" aria-label="Pad style"><button type="button" data-mode="buttons" aria-label="Clickpad"></button><button type="button" data-mode="swipe" aria-label="Touchpad"></button></div>
+        </div>
+        <div class="dv-pad">
+          <div class="clickpad" id="rmDpad" role="group" aria-label="Clickpad: press the edge to move, the middle for OK">
+            <div class="ring"><i class="glow"></i><b class="m u"></b><b class="m r"></b><b class="m d"></b><b class="m l"></b></div>
+            <button class="ctr" type="button" aria-label="OK" tabindex="-1"></button>
+          </div>
+          <div class="touch" id="rmTouch" hidden aria-label="Touchpad: swipe to move, tap for OK"><div class="h">Swipe to move · tap for OK</div><div class="dot" id="rmDot"></div></div>
+        </div>
+        <div class="dv-keys" id="rmKeys"></div>
+        <div class="vol" id="rmVol" hidden><svg class="i" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9z"/></svg><input type="range" id="rmVolR" min="0" max="100" step="1" value="0" aria-label="Volume"><b id="rmVolN">–</b></div>
+        <div class="dv-extras" id="rmExtras"></div>
+        <form class="type" id="rmType" hidden><input id="rmTypeText" placeholder="Type into a search box on the TV" autocomplete="off" enterkeyhint="send"><button class="au-btn" type="submit">Type</button></form>
+        <div class="dv-link" id="rmLink" aria-live="polite"><i></i><span>Connecting…</span></div>
+        <div class="kb">Keyboard: arrows move · Enter OK · Esc back · H home · Space play/pause · +/− volume</div>
+      </section>
+    </section>
 
-        <section class="rm-card rise" style="--i:4" aria-label="Play something">
-          <div class="rm-rh"><h3>Play something</h3><div class="tgt" id="rmTgt" role="group" aria-label="Play on"></div></div>
-          <div id="rmRails"></div>
-        </section>
-      </div>
+    <div class="rm-lower">
+      <section class="rm-card rise" style="--i:3" aria-label="Say a command">
+        <h3>Say what you want</h3>
+        <form class="say" id="rmSayForm">
+          <button type="button" class="rk mic" id="rmMic" aria-label="Speak a command"></button>
+          <input id="rmSay" placeholder="Pause, rewind 2 minutes, play The Flash…" autocomplete="off" enterkeyhint="go" aria-label="Command">
+          <button class="au-btn pri" type="submit">Send</button>
+        </form>
+        <div class="hint" id="rmHint"></div>
+        <div class="chips" id="rmShort"></div>
+      </section>
 
-      <aside class="rm-side">
-        <section class="rm-card rm-pad rise" style="--i:3" aria-label="Navigation pad">
-          <div class="rm-rh"><h3>Pad</h3><div class="seg2" id="rmMode" role="group" aria-label="Pad style"><button type="button" data-mode="buttons">Buttons</button><button type="button" data-mode="swipe">Swipe</button></div></div>
-          <div class="dpad" id="rmDpad"></div>
-          <div class="touch" id="rmTouch" hidden aria-label="Touchpad: swipe to move, tap for OK"><div class="h">Swipe to move<br>Tap for OK</div><div class="dot" id="rmDot"></div></div>
-          <div class="row3" id="rmRow3"></div>
-          <div class="vol" id="rmVol" hidden><svg class="i" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9z"/></svg><input type="range" id="rmVolR" min="0" max="100" step="1" value="0" aria-label="Volume"><b id="rmVolN">–</b></div>
-          <div class="row4" id="rmRow4"></div>
-          <form class="type" id="rmType"><input id="rmTypeText" placeholder="Type into a search box on the TV" autocomplete="off" enterkeyhint="send"><button class="au-btn" type="submit">Type</button></form>
-          <div class="kb">Keyboard: arrows move · Enter OK · Esc back · H home · Space play/pause · +/− volume</div>
-        </section>
-      </aside>
+      <section class="rm-card rise" style="--i:4" aria-label="Play something">
+        <div class="rm-rh"><h3>Play something</h3><div class="tgt" id="rmTgt" role="group" aria-label="Play on"></div></div>
+        <div id="rmRails"></div>
+      </section>
     </div>
   </div>
 </main>
@@ -108,6 +118,6 @@
 
 <script src="/config.js?v=homebase-ov2-4"></script>
 <script src="/hub.js?v=homebase-push-1"></script>
-<script src="/remote/next/remote.js?v=rm-4"></script>
+<script src="/remote/next/remote.js?v=rm-5"></script>
 </body>
 </html>

@@ -12,7 +12,7 @@ const ALLOWED_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 const SAFE_PATHS = Object.freeze({
   arr: new RegExp("^api/v3/[A-Za-z0-9_./?=&%:+-]+$"),
   // tvbot's remote endpoints, the plain-English command endpoint and its poster proxy
-  tvbot: new RegExp("^(api/(status|foryou|locate|playhere|key|type|seek|volume|sleep|track|activity|watchdata|sessions|feedback|discover|library|mumfilms|sharefilm|minecraft|minecraft/(?:mods|mod|modzip|upload|history|players|backups|delmod|restoremod)|librarycheck)|cmd|img/[A-Za-z0-9]{1,64})(\\?[A-Za-z0-9_.=&%:+-]*)?$")
+  tvbot: new RegExp("^(api/(status|foryou|locate|playhere|key|type|seek|volume|sleep|track|apps|openapp|activity|watchdata|sessions|feedback|discover|library|mumfilms|sharefilm|minecraft|minecraft/(?:mods|mod|modzip|upload|history|players|backups|delmod|restoremod)|librarycheck)|cmd|img/[A-Za-z0-9]{1,64})(\\?[A-Za-z0-9_.=&%:+-]*)?$")
 });
 const AUTH_HEADERS = Object.freeze({ arr: "x-api-key", tvbot: "x-tv-token" });
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -188,6 +188,51 @@ async function jarvis(request, env, path) {
   return new Response(upstream.body, { status: upstream.status, headers: out });
 }
 
+// The Remote page's live connection (2026-12-19): one WebSocket for as long as the remote is open, so a press skips a fresh request through
+// Pages each time. Messages {id, tv, keys: [...]} are sent to tvbot's /api/key one after another, in order (a burst that piles up while one
+// is going is merged into one call), and answered {id, ok, reply, ms}. {id, ping: true} is answered at once, for the latency readout.
+// Pages has already checked the Homebase sign-in and passes tvbot's token; it never reaches the browser.
+const REMOTE_KEYS = /^(up|down|left|right|ok|back|home|menu|playpause|rewind|forward|volup|voldown|mute|power)$/;
+async function remoteSocket(request, env) {
+  if ((request.headers.get("upgrade") || "").toLowerCase() !== "websocket") return json({ error: "Expected a WebSocket." }, 426);
+  const token = request.headers.get("x-tv-token") || "";
+  if (!token || token.length > 512 || !env.VPC_TVBOT) return json({ error: "The remote isn't set up on the bridge." }, 503);
+  const { 0: client, 1: server } = new WebSocketPair();
+  server.accept();
+  let queue = [], busy = false;
+  const send = o => { try { server.send(JSON.stringify(o)); } catch {} };
+  async function drain() {
+    if (busy) return;
+    busy = true;
+    while (queue.length) {
+      const tv = queue[0].tv, batch = [];
+      while (queue.length && queue[0].tv === tv && batch.reduce((n, m) => n + m.keys.length, 0) + queue[0].keys.length <= 20) batch.push(queue.shift());
+      const started = Date.now();
+      let ok = false, reply = "";
+      try {
+        const r = await env.VPC_TVBOT.fetch(new Request("http://192.168.8.150:8765/api/key", { method: "POST",
+          headers: { "x-tv-token": token, "content-type": "application/json" }, body: JSON.stringify({ tv, keys: batch.flatMap(m => m.keys) }) }));
+        const text = await r.text();
+        try { reply = JSON.parse(text).reply ?? text; } catch { reply = text; }
+        ok = r.ok;
+      } catch { reply = "The TV remote couldn't be reached."; }
+      for (const m of batch) send({ id: m.id, ok, reply: String(reply).slice(0, 300), ms: Date.now() - started });
+    }
+    busy = false;
+  }
+  server.addEventListener("message", e => {
+    let m; try { m = JSON.parse(typeof e.data === "string" ? e.data : ""); } catch { return; }
+    if (!m || typeof m !== "object") return;
+    if (m.ping) return send({ id: m.id, pong: true });
+    const keys = Array.isArray(m.keys) ? m.keys.slice(0, 20).map(String) : [];
+    if (!keys.length || !keys.every(k => REMOTE_KEYS.test(k)) || typeof m.tv !== "string" || m.tv.length > 40) return send({ id: m.id, ok: false, reply: "Unknown button." });
+    queue.push({ id: m.id, tv: m.tv, keys });
+    drain();
+  });
+  server.addEventListener("close", () => { queue = []; });
+  return new Response(null, { status: 101, webSocket: client });
+}
+
 // Pitwall Web (F1 multi-viewer, ~/f1/web on the server). The Pages Function has already checked the Homebase sign-in.
 // Only this Worker holds PITWALL_TOKEN. Streams the live-timing feed and the device bus (server-sent events).
 const PITWALL_PATH = /^[A-Za-z0-9._~\/-]{0,300}$/;
@@ -258,6 +303,7 @@ export default {
     if (request.headers.get("x-homebase-service") === "autopilot") {
       return autopilot(request, env, new URL(request.url).pathname.replace(/^\/+/, ""));
     }
+    if (request.headers.get("x-homebase-service") === "tvbot" && new URL(request.url).pathname === "/ws") return remoteSocket(request, env);
     if (!ALLOWED_METHODS.has(method)) return json({ error: "Method not allowed." }, 405, { allow: [...ALLOWED_METHODS].join(", ") });
 
     const serviceKey = request.headers.get("x-homebase-service") || "";
