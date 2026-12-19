@@ -13,7 +13,7 @@
     up: "M12 7l-8 8h16z", down: "M12 17l8-8H4z", left: "M7 12l8-8v16z", right: "M17 12l-8 8V4z",
     ret: "M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z", home: "M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z", menu: "M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z",
     vdown: "M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z", vup: "M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1c2.9.9 5 3.5 5 6.7s-2.1 5.8-5 6.7v2.1c4-.9 7-4.5 7-8.8s-3-7.9-7-8.8z",
-    mute: "M3 9v6h4l5 5V4L7 9zm13.6 3 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4z",
+    mute: "M3 9v6h4l5 5V4L7 9zm13.59-.41L19 11l2.41-2.41L22.83 10 20.41 12.41 22.83 14.83 21.41 16.24 19 13.83l-2.41 2.41L15.17 14.83 17.59 12.41 15.17 10z",
     power: "M13 3h-2v10h2zm4.8 2.2-1.4 1.4A7 7 0 1 1 7.6 6.6L6.2 5.2A9 9 0 1 0 17.8 5.2z", tv: "M3 5h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7l1 2h2v1H8v-1h2l1-2H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z",
     audio: "M12 3a9 9 0 0 0-9 9v7a3 3 0 0 0 3 3h1v-8H5v-2a7 7 0 0 1 14 0v2h-2v8h1a3 3 0 0 0 3-3v-7a9 9 0 0 0-9-9z", subs: "M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zM6 12h3v2H6zm9 4H6v-2h9zm3 0h-1v-2h1zm0-4h-7v-2h7z",
     list: "M4 6h2v2H4zm4 0h12v2H8zM4 11h2v2H4zm4 0h12v2H8zM4 16h2v2H4zm4 0h12v2H8z", moon: "M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z", skip: "M5 5v14l8-7zm8 0v14l8-7z", check: "M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z", x: "M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z", plus: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z",
@@ -105,7 +105,7 @@
   }
   function drawDevice() { const d = ST[tv]?.data, p = d?.playing; $("rmDevName").textContent = SHORT[tv] + " TV"; $("rmDevDot").className = p ? (p.paused ? "paused" : "playing") : d?.online ? "online" : ""; }
   function setTv(key) {
-    tv = key; store.set("jr_tv", key); drawDevice(); lastThumb = null; closeMenu(); render(); drawTvs(); drawTarget(); refresh(key); $("rmVol").hidden = true; loadVolume();
+    tv = key; store.set("jr_tv", key); drawDevice(); setTimeout(() => prefetchApps(key), 1500); lastThumb = null; closeMenu(); render(); drawTvs(); drawTarget(); refresh(key); $("rmVol").hidden = true; loadVolume();
   }
 
   // ---------- the now-playing hero ----------
@@ -340,6 +340,9 @@
   }
   function sleepMenu(anchor) { menu(anchor, "Turn off playback in", [{ label: "Off", on: !cur()?.sleepAt, fn: () => setSleep(0) }, ...[15, 30, 45, 60, 90].map(m => ({ label: m + " minutes", fn: () => setSleep(m) }))]); }
   const appCache = {};
+  async function prefetchApps(key) {   // so the Apps menu opens at once (an Apple TV takes a few seconds to list its apps the first time)
+    if (appCache[key]) return; const r = await api("/api/tv/api/apps?tv=" + encodeURIComponent(key)); if (r.ok && !appCache[key]) appCache[key] = r.data.apps || [];
+  }
   async function openApps(anchor) {
     const key = tv;
     if (!appCache[key]) { menu(anchor, "Apps", [{ label: "Loading…", fn: () => {} }]); const r = await api("/api/tv/api/apps?tv=" + encodeURIComponent(key)); if (!r.ok) { closeMenu(); say(errorText(r, "Couldn't see that TV's apps."), "error"); return; } appCache[key] = r.data.apps || []; }
