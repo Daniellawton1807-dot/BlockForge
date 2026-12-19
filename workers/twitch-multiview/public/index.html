@@ -313,11 +313,19 @@ function signOut() {
   paintFollowCount(); renderMore(); renderEmpty(); toast('Signed out of Twitch');
 }
 function takeTokenFromUrl() {
-  if (!location.hash.includes('access_token') && !location.hash.includes('error')) return;
+  // Twitch returns the token in the #hash, but errors in the ?query.
+  const qs = new URLSearchParams(location.search);
+  if (!location.hash.includes('access_token') && !location.hash.includes('error') && !qs.get('error')) return;
   const h = new URLSearchParams(location.hash.slice(1));
+  if (!h.get('error') && qs.get('error')) { h.set('error', qs.get('error')); h.set('error_description', qs.get('error_description') || ''); }
   let saved = {}; try { saved = JSON.parse(sessionStorage.getItem('mv-oauth') || '{}'); sessionStorage.removeItem('mv-oauth'); } catch {}
   if (h.get('access_token') && h.get('state') && h.get('state') === saved.state) { S.token = h.get('access_token'); store.set('token', S.token); setTimeout(() => toast('Signed in with Twitch'), 600); }
-  else if (h.get('error')) setTimeout(() => toast("Twitch sign-in didn't finish"), 600);
+  else if (h.get('error')) {
+    const why = (h.get('error_description') || h.get('error')).replace(/\+/g, ' ');
+    const hint = /redirect/i.test(why) ? ` Add ${REDIRECT} to the OAuth Redirect URLs of your app at dev.twitch.tv.` : '';
+    setTimeout(() => toast('Twitch sign-in failed: ' + why + '.' + hint, 'OK', null), 600);
+  }
+  else if (h.get('access_token')) setTimeout(() => toast('Sign-in check failed, please try again'), 600);
   history.replaceState(null, '', location.pathname + (saved.back || ''));
 }
 async function validate() {
