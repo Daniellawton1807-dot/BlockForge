@@ -245,22 +245,27 @@
     Link.ws = ws;
     ws.onopen = () => { Link.open = true; Link.retry = 1000; linkState(Link.last ? `Live · ${Link.last} ms` : "Live", "live"); clearInterval(Link.pinger); Link.pinger = setInterval(() => { if (!document.hidden) ping(); }, 40000); ping(); };
     ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } const w = Link.wait.get(m.id); if (!w) return; Link.wait.delete(m.id); clearTimeout(w.t); w.done(m); };
-    ws.onclose = () => { Link.open = false; clearInterval(Link.pinger); for (const [, w] of Link.wait) { clearTimeout(w.t); w.done(null); } Link.wait.clear(); if (Link.ws === ws) Link.ws = null;
+    ws.onclose = () => { Link.open = false; clearInterval(Link.pinger); for (const [, w] of Link.wait) { clearTimeout(w.t); w.done({ late: true }); } Link.wait.clear(); if (Link.ws === ws) Link.ws = null;
       linkState("Standard connection", "std"); if (!document.hidden) setTimeout(connect, Link.retry); Link.retry = Math.min(15000, Link.retry * 2); };
   }
-  function viaSocket(msg, timeout = 4000) {
-    return new Promise(done => { const id = ++Link.id; Link.wait.set(id, { done, t: setTimeout(() => { Link.wait.delete(id); done(null); try { Link.ws?.close(); } catch {} }, timeout) }); Link.ws.send(JSON.stringify({ id, ...msg })); });
+  function viaSocket(msg, timeout = 5000) {   // resolves the reply, or {late: true}: it may still have reached the TV, so it's never sent again
+    return new Promise(done => { const id = ++Link.id; Link.wait.set(id, { done, t: setTimeout(() => { Link.wait.delete(id); done({ late: true }); }, timeout) }); Link.ws.send(JSON.stringify({ id, ...msg })); });
   }
-  async function ping() { if (!Link.open) return; const t = performance.now(), r = await viaSocket({ ping: true }, 5000); if (r?.pong) { Link.last = Math.round(performance.now() - t); linkState(`Live · ${Link.last} ms`, "live"); } }
+  async function ping() { if (!Link.open) return; const t = performance.now(), r = await viaSocket({ ping: true }, 5000); if (r?.pong) { Link.last = Math.round(performance.now() - t); linkState(`Live · ${Link.last} ms`, "live"); } else if (r?.late) { try { Link.ws?.close(); } catch {} } }
   function sent(ms, ok, reply) {
     if (!ok) { linkState(reply || "The TV didn't answer", "bad"); $("rmDevice")?.classList.add("err"); setTimeout(() => $("rmDevice")?.classList.remove("err"), 700); say(reply || "The TV didn't answer.", "error"); return; }
     Link.last = ms; linkState(`${Link.open ? "Live" : "Sent"} · ${ms} ms`, Link.open ? "live" : "std");
   }
   function press(key, droppable = false) {
     haptic(8); pulse();
+    // Power can take a few seconds while a TV wakes: say so, wait for it, and never send it twice (a second press would switch it back)
+    if (key === "power") linkState("Switching " + SHORT[tv] + " TV…", "std");
     if (Link.open) {
       const t = performance.now();
-      viaSocket({ tv, keys: [key] }).then(m => { if (!m) return httpKeys([key]); sent(Math.round(performance.now() - t), m.ok && (!m.reply || m.reply === "ok"), m.reply !== "ok" ? m.reply : ""); });
+      viaSocket({ tv, keys: [key] }, key === "power" ? 20000 : 5000).then(m => {
+        if (m.late) { linkState(key === "power" ? "Still switching… it can take a few seconds" : "No answer from the TV yet", "std"); return; }
+        sent(Math.round(performance.now() - t), m.ok && (!m.reply || m.reply === "ok"), m.reply !== "ok" ? m.reply : "");
+      });
       return;
     }
     if (droppable && Link.buf.length > 6) return;
@@ -283,7 +288,8 @@
   const REPEAT = new Set(["up", "down", "left", "right", "voldown", "volup"]);
   function holdable(b, k, onTap) {   // press at once; arrows and volume repeat while held
     let timer = null; const stop = () => { clearTimeout(timer); clearInterval(timer); timer = null; b.classList.remove("hit"); };
-    b.addEventListener("pointerdown", e => { e.preventDefault(); b.classList.add("hit"); (onTap || (() => press(k)))(); if (REPEAT.has(k)) timer = setTimeout(() => { timer = setInterval(() => press(k), 160); }, 400); });
+    const go = onTap || (() => press(k));
+    b.addEventListener("pointerdown", e => { e.preventDefault(); b.classList.add("hit"); go(); if (REPEAT.has(k)) timer = setTimeout(() => { timer = setInterval(go, 160); }, 400); });
     ["pointerup", "pointerleave", "pointercancel"].forEach(ev => b.addEventListener(ev, stop)); b.addEventListener("contextmenu", e => e.preventDefault()); return b;
   }
   function key(box, k, icon, label, cls = "") {
@@ -309,15 +315,19 @@
     const left = el("div", "col"), mid = el("div", "col"), rock = el("div", "rocker");
     key(left, "back", "ret", "Back"); key(left, "playpause", "pp", "Play or pause");
     key(mid, "home", "tv", "Home"); key(mid, "mute", "mute", "Mute");
-    const up = el("button", "pk"); up.type = "button"; up.dataset.key = "volup"; up.setAttribute("aria-label", "Volume up"); up.append(svg("plus")); rock.append(up); holdable(up, "volup");
+    // on a TV with an exact level (the living room's Samsung, through SmartThings), holding the rocker moves the number here and sends one
+    // setting when it stops: each press would be its own SmartThings call, and too many got the account blocked (2026-12-19)
+    const vol = d => () => { const exact = !$("rmVol").hidden && $("rmVolN").textContent !== "–"; if (!exact) return press(d > 0 ? "volup" : "voldown");
+      haptic(6); pulse(); volBusy = true; const r = $("rmVolR"), v = Math.max(0, Math.min(100, Number(r.value) + d)); r.value = v; $("rmVolN").textContent = v; clearTimeout(volTimer); volTimer = setTimeout(sendVolume, 450); };
+    const up = el("button", "pk"); up.type = "button"; up.dataset.key = "volup"; up.setAttribute("aria-label", "Volume up"); up.append(svg("plus")); rock.append(up); holdable(up, "volup", vol(1));
     rock.append(el("i"));
-    const dn = el("button", "pk"); dn.type = "button"; dn.dataset.key = "voldown"; dn.setAttribute("aria-label", "Volume down"); dn.append(svg("minus")); rock.append(dn); holdable(dn, "voldown");
+    const dn = el("button", "pk"); dn.type = "button"; dn.dataset.key = "voldown"; dn.setAttribute("aria-label", "Volume down"); dn.append(svg("minus")); rock.append(dn); holdable(dn, "voldown", vol(-1));
     k.append(left, mid, rock);
-    [up, dn, k.querySelector("[data-key=mute]")].forEach(b => b.addEventListener("pointerup", () => setTimeout(loadVolume, 1500)));
     // the power button: a tap switches the TV on or off (a TV that's off still turns on: the Apple TV wakes, the Samsung through SmartThings); hold for a sleep timer
     const pw = $("rmPower"); pw.append(svg("power")); let held = null, long = false;
     pw.addEventListener("pointerdown", e => { e.preventDefault(); long = false; pw.classList.add("hit"); held = setTimeout(() => { long = true; haptic(14); sleepMenu(pw); }, 550); });
-    pw.addEventListener("pointerup", () => { clearTimeout(held); pw.classList.remove("hit"); if (!long) press("power"); });
+    let powerAt = 0;
+    pw.addEventListener("pointerup", () => { clearTimeout(held); pw.classList.remove("hit"); if (long) return; if (Date.now() - powerAt < 6000) { say("Already switching it. Give it a few seconds."); return; } powerAt = Date.now(); press("power"); });
     ["pointerleave", "pointercancel"].forEach(ev => pw.addEventListener(ev, () => { clearTimeout(held); pw.classList.remove("hit"); }));
     pw.addEventListener("contextmenu", e => e.preventDefault());
     // extras
