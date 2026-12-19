@@ -1,0 +1,10 @@
+# Multiview (Twitch multi-stream viewer), its own site at twitch.danielvault.uk.
+# Static files only; deploy: see README.md in this folder.
+name = "twitch-multiview"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "twitch.danielvault.uk", custom_domain = true }]
+
+[assets]
+directory = "./public"
