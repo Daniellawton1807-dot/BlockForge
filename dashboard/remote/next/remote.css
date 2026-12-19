@@ -157,3 +157,6 @@ button.chip { border: 1px solid var(--line-2); border-radius: 999px; background:
 
 /* the Homebase bar stays at the top of the page here, scrolling away with it, so it never sits on the TV console (Daniel, 2026-12-19) */
 .au-nav { position: absolute; }
+
+.rk svg.i.skip { width: 32px; height: 32px; overflow: visible; }   /* the skip buttons' round arrow, with the seconds inside */
+@media (max-width: 640px) { .rk svg.i.skip { width: 30px; height: 30px; } }

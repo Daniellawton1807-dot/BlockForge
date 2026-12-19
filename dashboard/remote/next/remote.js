@@ -150,9 +150,20 @@
 
   // transport
   const put = (id, n, label) => { const b = $(id); b.replaceChildren(svg(n)); if (label) b.append(el("small", null, label)); };
-  function drawTransport() { put("rmPrev", "prev"); put("rmBack", "back", skipBy()); put("rmFwd", "fwd", skipBy()); put("rmNext", "next"); setPP(false); }
+  // the skip buttons: a round arrow with the seconds inside it (2026-12-19: the number sat on top of a small arrow and the two ran together)
+  function skipIcon(forward, n) {
+    const s = document.createElementNS(NS, "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "i skip");
+    const g = document.createElementNS(NS, "g"); if (forward) g.setAttribute("transform", "matrix(-1 0 0 1 24 0)");
+    const arc = document.createElementNS(NS, "path"); arc.setAttribute("d", "M12 2.6a9.4 9.4 0 1 1-8.9 6.4"); arc.setAttribute("fill", "none"); arc.setAttribute("stroke", "currentColor"); arc.setAttribute("stroke-width", "1.9"); arc.setAttribute("stroke-linecap", "round");
+    const head = document.createElementNS(NS, "path"); head.setAttribute("d", "M12.6 -0.2v5.6L8.4 2.6z"); head.setAttribute("fill", "currentColor");
+    g.append(arc, head); s.append(g);
+    const t = document.createElementNS(NS, "text"); t.setAttribute("x", "12"); t.setAttribute("y", "15.6"); t.setAttribute("text-anchor", "middle"); t.setAttribute("fill", "currentColor");
+    t.setAttribute("font-size", String(n) .length > 2 ? "6.4" : "8.2"); t.setAttribute("font-weight", "700"); t.setAttribute("font-family", "Space Grotesk, system-ui, sans-serif"); t.textContent = n; s.append(t);
+    return s;
+  }
+  function drawTransport() { put("rmPrev", "prev"); $("rmBack").replaceChildren(skipIcon(false, skipBy())); $("rmFwd").replaceChildren(skipIcon(true, skipBy())); put("rmNext", "next"); setPP(false); }
   $("rmPrev").onclick = () => { haptic(); cmd("previous episode"); }; $("rmNext").onclick = () => { haptic(); cmd("next episode"); };
-  $("rmBack").onclick = () => { haptic(); const p = playing(); if (p) seekTo(Math.max(0, posOf(tv) - skipBy())); else say("Nothing's playing on " + TVS[tv] + "."); };
+  $("rmBack").setAttribute("aria-label", "Back " + skipBy() + " seconds"); $("rmBack").onclick = () => { haptic(); const p = playing(); if (p) seekTo(Math.max(0, posOf(tv) - skipBy())); else say("Nothing's playing on " + TVS[tv] + "."); };
   $("rmFwd").onclick = () => { haptic(); const p = playing(); if (p) seekTo(posOf(tv) + skipBy()); else say("Nothing's playing on " + TVS[tv] + "."); };
   $("rmPlay").onclick = () => { const p = playing(); if (!p) { say("Nothing's playing on " + TVS[tv] + "."); return; } haptic(10); p.paused = !p.paused; p.position = posOf(tv); ST[tv].at = Date.now(); render(); cmd(p.paused ? "pause" : "resume"); };
 
