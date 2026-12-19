@@ -26,7 +26,14 @@
       if (files.length) { body.append(sub("The file")); for (const f of files) { const p = el("div", "mn-pills"); [f.quality, f.mediaInfo?.resolution, f.mediaInfo?.videoCodec, f.mediaInfo?.audioCodec, size(f.size)].filter(Boolean).forEach(x => p.append(pill(x))); body.append(p, el("div", "cnt", f.path || "")); } }
     } else episodes(d, l, body);
     const z = el("div", "mn-danger"), t = el("div"); t.append(el("b", null, tv ? "Remove this show" : "Remove this film"), el("span", null, "Deletes it from " + (d.serviceName || "the library") + " along with its files on disk."));
-    z.append(t, armed(btn("Remove", "danger"), "Tap again to delete", async () => { if (await manage({ serviceKey: d.serviceKey, id: d.id, action: tv ? "removeSeries" : "removeMovie", confirmed: true }, "Removed " + d.title + " and its files.")) { closeSheet(); await M.loadBasics(); M.render(); } }));
+    // Deleting a big title can outlast the gateway, which then answers 502 even though Radarr/Sonarr finished the job:
+    // on any failure, reload the library and treat the title being gone as success.
+    const gone = async () => { for (let n = 0; n < 4; n++) { if (n) await new Promise(r => setTimeout(r, 2500)); await M.loadBasics(); if (!M.S.library.some(x => String(x.serviceKey) === String(d.serviceKey) && Number(x.id) === Number(d.id))) return true; } return false; };
+    z.append(t, armed(btn("Remove", "danger"), "Tap again to delete", async () => {
+      const r = await api("/api/media/manage", { method: "POST", body: { serviceKey: d.serviceKey, id: d.id, action: tv ? "removeSeries" : "removeMovie", confirmed: true } });
+      if (r.ok || await gone()) { say("Removed " + d.title + " and its files."); closeSheet(); await M.loadBasics(); M.render(); }
+      else say(r.data?.error || "That didn't work.", "error");
+    }));
     body.append(z);
   }
   function episodes(d, l, body) {
