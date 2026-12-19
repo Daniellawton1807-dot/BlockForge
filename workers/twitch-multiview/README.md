@@ -1,6 +1,13 @@
 # Multiview (twitch.danielvault.uk)
 
-Watch several Twitch streams at once. A single static page (`public/index.html`) served by a Cloudflare Worker with static assets.
+Daniel's own Twitch: a home screen (followed, recommended, top categories, top live), Browse, category, channel
+(live, past broadcasts, clips), search and Following pages, with everything playing in a multi-stream viewer.
+Static files served by a Cloudflare Worker with static assets:
+
+- `public/index.html` markup, `public/app.css` styles
+- `public/watch.js` the watching side: tiles (live channels and `vod-<id>` past broadcasts), layouts, mixer, chat, groups, sign-in, search suggestions
+- `public/home.js` the browse side: hash routes `#/`, `#/browse`, `#/browse/live`, `#/game/<id>`, `#/channel/<login>`, `#/search/<q>`, `#/following`, `#/watch`, plus the mini-player
+- Bump the `?v=` tags in index.html when changing css/js.
 Uses the official Twitch embed player, "Sign in with Twitch" in the browser (implicit flow, public client id only, no secret),
 the anonymous Twitch chat socket for the merged chat, and 7TV/BTTV for emotes.
 
