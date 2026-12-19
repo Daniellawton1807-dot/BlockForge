@@ -28,10 +28,13 @@
     const z = el("div", "mn-danger"), t = el("div"); t.append(el("b", null, tv ? "Remove this show" : "Remove this film"), el("span", null, "Deletes it from " + (d.serviceName || "the library") + " along with its files on disk."));
     // Deleting a big title can outlast the gateway, which then answers 502 even though Radarr/Sonarr finished the job:
     // on any failure, reload the library and treat the title being gone as success.
-    const gone = async () => { for (let n = 0; n < 4; n++) { if (n) await new Promise(r => setTimeout(r, 2500)); await M.loadBasics(); if (!M.S.library.some(x => String(x.serviceKey) === String(d.serviceKey) && Number(x.id) === Number(d.id))) return true; } return false; };
+    const same = x => String(x.serviceKey) === String(d.serviceKey) && Number(x.id) === Number(d.id);
+    // returns true (gone), false (still there on a good reading) or null (never got a good reading)
+    const gone = async () => { let seen = null; for (let n = 0; n < 8; n++) { if (n) await new Promise(r => setTimeout(r, 4000)); const lib = await M.api("/api/media/library"); if (!lib.ok) continue; M.S.library = lib.data.items || []; seen = M.S.library.some(same) ? false : true; if (seen) return true; } return seen; };
     z.append(t, armed(btn("Remove", "danger"), "Tap again to delete", async () => {
       const r = await api("/api/media/manage", { method: "POST", body: { serviceKey: d.serviceKey, id: d.id, action: tv ? "removeSeries" : "removeMovie", confirmed: true } });
-      if (r.ok || await gone()) { say("Removed " + d.title + " and its files."); closeSheet(); await M.loadBasics(); M.render(); }
+      let done = r.ok; if (!done) { say("Finishing the removal…"); const g = await gone(); done = g === true || (g === null && r.status >= 500); if (done && g !== true) M.S.library = M.S.library.filter(x => !same(x)); }
+      if (done) { say("Removed " + d.title + " and its files."); closeSheet(); M.render(); M.loadBasics().then(() => M.render()); }
       else say(r.data?.error || "That didn't work.", "error");
     }));
     body.append(z);
