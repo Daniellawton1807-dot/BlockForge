@@ -77,12 +77,16 @@ export async function arrCall(env, service, path, options = {}) {
     throw new ArrError(code, message, 502, response.status);
   }
   if (response.status === 204) return null;
+  // Sonarr and Radarr answer a successful DELETE with 200, no content type and an empty body (checked 2026-12-19): that's success,
+  // not a broken service. It used to be read as "non-JSON", so every delete said HTTP 502 although it had worked.
+  const raw = await response.text();
+  if (!raw.trim()) return null;
   const contentType = response.headers.get("content-type") || "";
   if (!/application\/json/i.test(contentType)) {
     throw new ArrError("invalid_upstream_response", service.name + " answered with a non-JSON page. Check its URL or reverse-proxy configuration, then retry.");
   }
   try {
-    return await response.json();
+    return JSON.parse(raw);
   } catch {
     throw new ArrError("invalid_upstream_response", service.name + " answered with invalid JSON. Check its service logs, then retry.");
   }
