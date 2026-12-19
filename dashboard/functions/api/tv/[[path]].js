@@ -5,7 +5,7 @@ import { mcFull } from "../../_utils/mc-users.js";
 // the protected TVBOT_TOKEN Pages secret; the browser only ever sees this same-origin route.
 const ARR_BRIDGE_BINDING = "ARR_BRIDGE";
 const ROUTES = {
-  GET: new Set(["api/status", "api/volume", "api/foryou", "api/locate", "api/minecraft", "api/minecraft/mods", "api/minecraft/mod", "api/minecraft/modzip", "api/minecraft/history", "api/minecraft/players", "api/minecraft/backups", "api/sessions", "api/feedback", "api/librarycheck", "api/library", "api/discover", "api/watchdata", "api/apps", "img"]),
+  GET: new Set(["api/status", "api/volume", "api/foryou", "api/locate", "api/minecraft", "api/minecraft/mods", "api/minecraft/mod", "api/minecraft/modzip", "api/minecraft/history", "api/minecraft/players", "api/minecraft/backups", "api/sessions", "api/feedback", "api/librarycheck", "api/library", "api/discover", "api/watchdata", "api/apps", "api/appicon", "img"]),
   POST: new Set(["api/key", "api/type", "api/seek", "api/sleep", "api/volume", "api/track", "api/playhere", "api/minecraft", "api/minecraft/upload", "api/minecraft/delmod", "api/minecraft/restoremod", "api/feedback", "api/openapp", "cmd"])
 };
 
@@ -64,6 +64,7 @@ export async function onRequest({ request, env, params }) {
   }
   if (friend && !mcFull(friend.user) && /^api\/minecraft\/(delmod|restoremod)$/.test(route)) return json({ code: "owner_only", error: "Only Daniel can do that." }, 403);   // taking mods off the server
   if (method === "POST" && route === "api/minecraft/upload") return uploadMod(request, env, owner ? "Daniel" : friend.user);
+  const picture = route === "img" || route === "api/appicon";   // an image back, not JSON (appicon: an app's icon for the Remote's Apps grid)
   if (!ROUTES[method].has(route) || (route === "img" && !/^img\/[A-Za-z0-9]{1,64}$/.test(path))) {
     return json({ code: "not_found", error: "That remote action is not available." }, 404);
   }
@@ -93,7 +94,7 @@ export async function onRequest({ request, env, params }) {
       headers: {
         "x-homebase-service": "tvbot",
         "x-tv-token": token,
-        "accept": route === "img" ? "image/*" : fileRoute ? "*/*" : "application/json",
+        "accept": picture ? "image/*" : fileRoute ? "*/*" : "application/json",
         ...(body ? { "content-type": "application/json" } : {})
       },
       body
@@ -103,21 +104,21 @@ export async function onRequest({ request, env, params }) {
   }
   if (response.status === 401) return json({ code: "tv_auth_failed", error: "tvbot rejected Homebase's token. Check the TVBOT_TOKEN secret." }, 502);
 
-  const headers = new Headers({ "cache-control": route === "img" ? "private, max-age=86400" : "no-store", "x-content-type-options": "nosniff" });
+  const headers = new Headers({ "cache-control": picture ? "private, max-age=86400" : "no-store", "x-content-type-options": "nosniff" });
   if (fileRoute && response.ok && /^application\/(java-archive|zip)$/i.test(response.headers.get("content-type") || "")) {
     headers.set("content-type", response.headers.get("content-type"));
     for (const h of ["content-disposition", "content-length"]) { const v = response.headers.get(h); if (v) headers.set(h, v); }
     return new Response(response.body, { status: 200, headers });
   }
   const type = response.headers.get("content-type") || "";
-  const bodyPreview = route === "img" ? "" : await response.clone().text().catch(() => "");
-  const htmlResponse = route !== "img" && (/text\/html/i.test(type) || /^\s*(?:<!doctype\s+html|<html\b)/i.test(bodyPreview));
+  const bodyPreview = picture ? "" : await response.clone().text().catch(() => "");
+  const htmlResponse = !picture && (/text\/html/i.test(type) || /^\s*(?:<!doctype\s+html|<html\b)/i.test(bodyPreview));
   if (htmlResponse) {
     const status = response.status >= 500 ? response.status : 502;
     return json({ code: "tv_upstream_error", error: "The TV service returned an HTML error page (HTTP " + status + "). Try again shortly." }, status);
   }
-  if (route === "img" ? /^image\//i.test(type) : /^(application\/json|text\/plain)/i.test(type)) headers.set("content-type", type);
+  if (picture ? /^image\//i.test(type) : /^(application\/json|text\/plain)/i.test(type)) headers.set("content-type", type);
   else if (response.ok) return json({ code: "invalid_upstream_response", error: "The TV remote returned an unexpected response." }, 502);
-  else if (route !== "img") return json({ code: "tv_upstream_error", error: "The TV service is temporarily unavailable (HTTP " + response.status + "). Try again shortly." }, response.status);
+  else if (!picture) return json({ code: "tv_upstream_error", error: "The TV service is temporarily unavailable (HTTP " + response.status + "). Try again shortly." }, response.status);
   return new Response(response.body, { status: response.status, headers });
 }

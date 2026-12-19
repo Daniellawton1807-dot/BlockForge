@@ -339,17 +339,40 @@
     extra("moon", "Sleep", b => sleepMenu(b));
   }
   function sleepMenu(anchor) { menu(anchor, "Turn off playback in", [{ label: "Off", on: !cur()?.sleepAt, fn: () => setSleep(0) }, ...[15, 30, 45, 60, 90].map(m => ({ label: m + " minutes", fn: () => setSleep(m) }))]); }
+  // ---------- Apps: a grid of the TV's apps with their real icons (tvbot's appicons.py), the ones used most first (2026-12-19) ----------
   const appCache = {};
-  async function prefetchApps(key) {   // so the Apps menu opens at once (an Apple TV takes a few seconds to list its apps the first time)
-    if (appCache[key]) return; const r = await api("/api/tv/api/apps?tv=" + encodeURIComponent(key)); if (r.ok && !appCache[key]) appCache[key] = r.data.apps || [];
+  const appsOf = d => (d.items || (d.apps || []).map(n => ({ name: n, id: "" })));
+  async function prefetchApps(key) {   // so the grid opens at once (an Apple TV takes a few seconds to list its apps the first time)
+    if (appCache[key]) return; const r = await api("/api/tv/api/apps?tv=" + encodeURIComponent(key)); if (r.ok && !appCache[key]) appCache[key] = appsOf(r.data);
+  }
+  const FAV = /^(jellyfin|swiftfin|youtube|netflix|bbc iplayer|itvx|disney\+|prime video|f1 tv|spotify|tv|channel 4|twitch|plex)$/i;
+  const useOf = key => JSONS("rm_appuse_" + key, {});
+  function appTile(key, app, onPick) {
+    const b = el("button", "app"); b.type = "button"; b.setAttribute("aria-label", "Open " + app.name);
+    const art = el("span", "ic"), letter = () => { art.replaceChildren(el("b", null, (app.name.match(/[A-Za-z0-9]/) || ["?"])[0].toUpperCase())); art.style.setProperty("--hue", hashHue(app.name)); art.classList.add("tile"); };
+    if (app.id) { const im = new Image(); im.alt = ""; im.decoding = "async"; im.loading = "lazy"; im.onerror = letter; im.onload = () => art.classList.toggle("wide", im.naturalWidth > im.naturalHeight * 1.2); im.src = `/api/tv/api/appicon?tv=${encodeURIComponent(key)}&id=${encodeURIComponent(app.id)}`; art.append(im); } else letter();
+    b.append(art, el("span", "nm", app.name)); b.onclick = () => { haptic(8); onPick(app); }; return b;
   }
   async function openApps(anchor) {
     const key = tv;
-    if (!appCache[key]) { menu(anchor, "Apps", [{ label: "Loading…", fn: () => {} }]); const r = await api("/api/tv/api/apps?tv=" + encodeURIComponent(key)); if (!r.ok) { closeMenu(); say(errorText(r, "Couldn't see that TV's apps."), "error"); return; } appCache[key] = r.data.apps || []; }
-    if (key !== tv) return;
-    const fav = /jellyfin|swiftfin|youtube|netflix|prime|disney|iplayer|itv|channel 4|all 4|now|apple tv|spotify|plex|twitch|f1/i;
-    const list = appCache[key].slice().sort((a, b) => (fav.test(b) - fav.test(a)) || a.localeCompare(b));
-    menu(anchor, "Open on " + SHORT[key], list.map(name => ({ label: name, fn: async () => { const r = await api("/api/tv/api/openapp", { method: "POST", body: { tv: key, app: name } }); say(r.ok ? (r.data.reply || "Opening " + name + ".") : errorText(r, "Couldn't open that."), r.ok ? "" : "error"); } })));
+    closeMenu(); menuEl = el("div", "rm-menu rm-apps"); menuEl.setAttribute("role", "dialog"); menuEl.setAttribute("aria-label", "Apps on " + SHORT[key]);
+    menuEl.append(el("h4", null, "Open on " + SHORT[key] + " TV")); const grid = el("div", "grid"); menuEl.append(grid);
+    document.body.append(menuEl); placeMenu(anchor); addEventListener("pointerdown", away, true); addEventListener("keydown", keys, true);
+    if (!appCache[key]) { grid.append(el("p", "hint", "Getting the apps…")); await prefetchApps(key); if (!appCache[key]) { closeMenu(); say("Couldn't see that TV's apps.", "error"); return; } }
+    if (key !== tv || !menuEl) return;
+    const use = useOf(key), score = a => (use[a.name] || 0) * 10 + (FAV.test(a.name) ? 1 : 0);
+    const list = appCache[key].slice().sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name));
+    grid.replaceChildren(...list.map(a => appTile(key, a, async app => {
+      closeMenu(); const u = useOf(key); u[app.name] = (u[app.name] || 0) + 1; store.set("rm_appuse_" + key, JSON.stringify(u));
+      linkState("Opening " + app.name + "…", "std");
+      const r = await api("/api/tv/api/openapp", { method: "POST", body: { tv: key, app: app.name } });
+      say(r.ok ? (r.data.reply || "Opening " + app.name + ".") : errorText(r, "Couldn't open that."), r.ok ? "" : "error"); linkState(r.ok ? "Opened " + app.name : "Couldn't open it", r.ok ? (Link.open ? "live" : "std") : "bad");
+    })));
+    placeMenu(anchor); grid.querySelector("button")?.focus({ preventScroll: true });
+  }
+  function placeMenu(anchor) {
+    const r = anchor.getBoundingClientRect(), w = menuEl.offsetWidth, h = menuEl.offsetHeight;
+    menuEl.style.left = Math.max(10, Math.min(innerWidth - w - 10, r.left + r.width / 2 - w / 2)) + "px"; menuEl.style.top = Math.max(10, r.top - h - 10 < 10 ? r.bottom + 10 : r.top - h - 10) + "px";
   }
   function setMode(mode) {
     store.set("jr_padmode", mode); document.querySelectorAll("#rmMode button").forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
