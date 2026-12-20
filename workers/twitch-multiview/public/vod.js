@@ -38,7 +38,7 @@ function busy(t) { return (t.settleUntil || 0) > Date.now(); }
 function seekTile(t, pos) {
   t.settleUntil = Date.now() + 4000; t.seekedAt = Date.now(); t.awaitPlay = true;
   t.player.seek(Math.max(0, pos));
-  t.rawPos = null;
+  t.rawPos = null; t.hist = [];
 }
 function targetPos(t, W) { return W - t.start + (t.off || 0); }
 function outsideRange(t, pos) { return pos < 0 || pos > t.len - 2; }
@@ -67,7 +67,7 @@ function vodOnPause(t) {
   if (!S.vodSync || vodTiles().length < 2) return;
   const M = mainOf();
   if (t === M) { vodTiles().forEach(o => { if (o !== M && !o.paused) o.player.pause(); }); vodBarUpdate(); return; }
-  setTimeout(() => { if (tiles.includes(t) && t.paused && M && !M.paused && !t.outside && S.vodSync) t.player.play(); }, 500);
+  setTimeout(() => { if (tiles.includes(t) && t.paused && !t.heldForMain && M && !M.paused && !t.outside && S.vodSync) t.player.play(); }, 500);
 }
 function vodOnPlaying(t) {
   if (t.awaitPlay) { t.awaitPlay = false; t.settleUntil = Date.now() + 900; }   // seek finished; let it settle a moment
@@ -83,7 +83,10 @@ function vodOnPlaying(t) {
 }
 // Scrubbing the main with Twitch's own bar: the others follow. Scrubbing a follower: it goes back in line.
 function vodOnSeek(t) {
-  if (busy(t) || !S.vodSync) return;
+  if (!S.vodSync) return;
+  // Twitch also reports the seeks this page makes, sometimes late. Only treat it as you scrubbing if the page
+  // hasn't moved this stream itself in the last 10 s; otherwise we'd chase our own seeks forever.
+  if (Date.now() - (t.seekedAt || 0) < 10000) return;
   const M = mainOf();
   if (t === M) { setTimeout(syncNow, 700); return; }
   if (t.outside) { t.outside = false; paint(t); }
@@ -144,29 +147,61 @@ function nudge(t, d) {
   toast(`${nameOf((t.info || {}).user_login || '')}: offset ${fmtOff(t.off)}`);
 }
 
-// Followers check in once a second. Two readings in a row over the limit are needed before a seek (Twitch's
-// position reports are a little noisy), and each correction teaches the tile how far ahead to aim next time.
+// Followers check in once a second. A follower is only moved when it is really drifting:
+//  - three readings in a row more than 0.5 s off (Twitch's position reports are a little noisy), or over 3 s off
+//  - never while it is stalled (an ad or buffering: its position isn't moving), it is left to recover
+//  - if a correction doesn't stick, it waits longer before trying again (4 s, 8 s, 16 s … up to a minute)
+// If the main itself stalls, the followers pause and wait for it.
+// Stalled = playing but its position isn't moving at normal speed (an ad or buffering). Judged from the last few
+// raw readings, so it is spotted within about 2 s instead of waiting for the drift to build up.
+function sample(t) {
+  const raw = vnum(() => t.player.getCurrentTime()); if (raw == null) return;
+  const h = t.hist = (t.hist || []).filter(x => performance.now() - x[0] < 3200);
+  h.push([performance.now(), raw]);
+}
+const stalled = t => {
+  if (t.paused || busy(t)) return false;
+  const h = t.hist || []; if (h.length < 2) return false;
+  const span = (h[h.length - 1][0] - h[0][0]) / 1000, moved = h[h.length - 1][1] - h[0][1];
+  return span >= 1.8 && moved < span * 0.5;
+};
+function setStatus(t, s) { if (t.sync !== s) { t.sync = s; paint(t); } }
 setInterval(() => {
   vodBarUpdate();
   if (!S.vodSync || document.hidden) return;
-  const v = vodTiles(); if (v.length < 2) return;
-  const M = mainOf(); if (!M || busy(M)) return;
-  if (M.paused) { v.forEach(t => { if (t !== M && !t.paused && !t.outside) t.player.pause(); }); return; }
+  const v = vodTiles(); if (v.length < 2) { v.forEach(t => setStatus(t, '')); return; }
+  const M = mainOf(); if (!M) return;
+  setStatus(M, '');
+  v.forEach(sample);
+  if (M.paused) { v.forEach(t => { if (t !== M && !t.paused && !t.outside) t.player.pause(); setStatus(t, t === M ? '' : 'paused with main'); }); return; }
+  if (!stalled(M)) v.forEach(t => { if (t.heldForMain && t.paused) { t.heldForMain = false; t.player.play(); } });
+  if (busy(M) || stalled(M)) {
+    if (stalled(M)) v.forEach(t => { if (t !== M && !t.paused && !t.outside) { t.heldForMain = true; t.player.pause(); setStatus(t, 'waiting for main'); } });
+    return;
+  }
   const W = wallOf(M); if (W == null) return;
   for (const t of v) {
-    if (t === M || busy(t)) continue;
+    if (t === M) continue;
+    if (busy(t)) { setStatus(t, 'lining up'); continue; }
     const pos = targetPos(t, W);
     if (outsideRange(t, pos)) { if (!t.outside) { t.outside = true; t.player.pause(); paint(t); } continue; }
     if (t.outside) { t.outside = false; paint(t); placeAt(t, W, true); continue; }
-    if (t.paused) { t.player.play(); continue; }
+    if (t.paused) { t.heldForMain = false; t.player.play(); setStatus(t, 'resuming'); continue; }
     const c = curOf(t); if (c == null) continue;
+    if (stalled(t)) { t.over = 0; setStatus(t, 'buffering or ad, waiting'); continue; }
     const err = c - pos;                       // positive: this follower is ahead
-    if (t.justSeeked) { t.lag = Math.max(0, Math.min(4, (t.lag || 0) - err * 0.8)); t.justSeeked = false; }
-    if (Math.abs(err) > SEEK_AT) {
-      t.over = (t.over || 0) + 1;
-      if (t.over >= 2 || Math.abs(err) > 3) { t.over = 0; t.justSeeked = true; seekTile(t, pos + (t.lag || 0)); }
-    } else t.over = 0;
+    if (t.justSeeked) {
+      t.justSeeked = false;
+      t.lag = Math.max(0, Math.min(2.5, (t.lag || 0) - err * 0.6));
+      t.backoff = Math.abs(err) > 0.5 ? Math.min(60000, (t.backoff || 2000) * 2) : 0;
+    }
     t.drift = err;
+    if (Math.abs(err) > 0.5) {
+      t.over = (t.over || 0) + 1;
+      const waitedEnough = Date.now() - (t.seekedAt || 0) > (t.backoff || 0);
+      if ((t.over >= 3 || Math.abs(err) > 3) && waitedEnough) { t.over = 0; t.justSeeked = true; t.fixes = (t.fixes || 0) + 1; seekTile(t, pos + (t.lag || 0)); setStatus(t, 'lining up'); }
+      else setStatus(t, (err > 0 ? 'ahead ' : 'behind ') + Math.abs(err).toFixed(1) + 's');
+    } else { t.over = 0; setStatus(t, 'in sync'); }
   }
 }, STEP_MS);
 

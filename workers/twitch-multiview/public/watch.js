@@ -237,7 +237,7 @@ function paint(t) {
   el.querySelector('.dot').style.display = users[owner] ? 'none' : '';
   el.querySelector('.dot').className = 'dot' + (on ? ' live' : '');
   el.querySelector('.nm b').textContent = v ? nameOf(v.user_login) + ' · Past broadcast' : t.vod ? 'Past broadcast' : nameOf(t.ch);
-  el.querySelector('.meta').textContent = v ? [v.duration.replace(/(\d+)h(\d+)m(\d+)s/, (_, h, m, s) => `${h}:${m.padStart(2, '0')}:${s.padStart(2, '0')}`), new Date(v.created_at).toLocaleDateString(), t.off ? 'offset ' + (typeof fmtOff === 'function' ? fmtOff(t.off) : t.off + 's') : ''].filter(Boolean).join(' · ') : info ? [info.game, info.viewers != null ? kfmt(info.viewers) + ' watching' : '', info.started ? up(info.started) : ''].filter(Boolean).filter(Boolean).join(' · ') : (on === false ? 'Offline' : '');
+  el.querySelector('.meta').textContent = v ? [v.duration.replace(/(\d+)h(\d+)m(\d+)s/, (_, h, m, s) => `${h}:${m.padStart(2, '0')}:${s.padStart(2, '0')}`), new Date(v.created_at).toLocaleDateString(), t.off ? 'offset ' + (typeof fmtOff === 'function' ? fmtOff(t.off) : t.off + 's') : '', t.sync || ''].filter(Boolean).join(' · ') : info ? [info.game, info.viewers != null ? kfmt(info.viewers) + ' watching' : '', info.started ? up(info.started) : ''].filter(Boolean).filter(Boolean).join(' · ') : (on === false ? 'Offline' : '');
   el.querySelector('.ttl').textContent = v ? v.title : info ? info.title : '';
   el.querySelector('.who').title = (info ? info.title + '\n' : '') + 'Drag onto another stream to swap · click to make big';
   el.querySelector('[data-a="pp"]').innerHTML = t.paused ? ICON.play : ICON.pause;
