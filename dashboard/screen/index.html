@@ -14,7 +14,7 @@
   <span class="acct"><button type="button" id="who" title="Account">Account ▾</button><span class="acctmenu" id="acctmenu" hidden><a class="btn" id="adm" href="?admin=1" title="Hide titles from this account's Screen Player">Admin</a><button id="out" type="button">Sign out</button></span></span>
 </header>
 <main id="main"></main>
-<script src="jf.js?v=4"></script>
+<script src="jf.js?v=4-hb"></script>
 <script>
 /* One address per place (home, a list, a show, a search), so the screen's sync carries everyone to the same page.
    Nothing about who is signed in is in the address. */
@@ -24,7 +24,7 @@ const link = (href, label, cls) => { const a = el("a", cls, label); a.href = hre
 
 function loginBox(msg) {
   $("#head").hidden = true; main.replaceChildren();
-  const box = el("form", "box"); box.append(el("h1", null, "Sign in to Jellyfin"), el("div", "note", "Once per screen. Your password stays in this browser and is never in the page address."));
+  const box = el("form", "box"); box.append(el("h1", null, "Sign in"), el("div", "note", "Use your Jellyfin login, or the Homebase login you use for the Minecraft page. Once per screen; your password is never in the page address."));
   const u = el("input"), p = el("input"); u.type = "text"; p.type = "password"; u.name = "u"; p.name = "p"; u.autocomplete = "username";
   box.append(el("label", null, "Name"), u, el("label", null, "Password"), p);
   const err = el("div", "err", msg || ""), go = el("button", "primary", "Sign in"); go.type = "submit"; go.style.marginTop = "18px"; box.append(go, err);

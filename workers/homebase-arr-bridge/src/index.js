@@ -30,6 +30,9 @@ const MC_FAIL_LIMIT = 8, MC_FAIL_WINDOW = 900;
 async function mcLogin(request, env) {
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
   let body; try { body = await request.json(); } catch { return json({ error: "Bad request." }, 400); }
+  return mcCheck(body, env);
+}
+async function mcCheck(body, env) {
   const ip = String(body?.ip || "unknown").slice(0, 64), key = "mcfail:" + ip;
   const fails = env.AUTOPILOT ? Number(await env.AUTOPILOT.get(key)) || 0 : 0;
   if (fails >= MC_FAIL_LIMIT) return json({ ok: false, limited: true }, 429);
@@ -41,6 +44,29 @@ async function mcLogin(request, env) {
     return json({ ok: false }, 401);
   }
   return json({ ok: true, user: String(hit.user) }, 200);
+}
+
+// The Screen Player's "sign in with your Homebase login" (Daniel, 2026-12-20): a friend's Minecraft-page login (checked as mcLogin does,
+// with the same limit on wrong guesses) opens their own Jellyfin account, whose password only this Worker holds (secret SCREEN_JELLYFIN,
+// {"<homebase user, lower case>": {"user": "<jellyfin name>", "pass": "…"}}). Answers the Jellyfin sign-in as the page would have had it.
+async function screenLogin(request, env) {
+  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  let body; try { body = await request.json(); } catch { return json({ error: "Bad request." }, 400); }
+  const checked = await mcCheck(body, env);
+  if (checked.status !== 200) return checked;
+  const who = String((await checked.json()).user || "").toLowerCase();
+  let map = {}; try { map = JSON.parse(env.SCREEN_JELLYFIN || "{}"); } catch {}
+  const acct = map[who];
+  if (!acct) return json({ ok: false, error: "That login doesn't have a Screen Player account yet." }, 403);
+  const device = /^[A-Za-z0-9-]{6,80}$/.test(String(body.device || "")) ? body.device : "wdscreen-homebase";
+  let r;
+  try {
+    r = await fetch("https://jellyfin.danielvault.uk/Users/AuthenticateByName", { method: "POST", headers: { "content-type": "application/json", "user-agent": "Mozilla/5.0 Homebase",
+      authorization: `MediaBrowser Client="WebDisplays Screen", Device="Minecraft screen", DeviceId="${device}", Version="1.0"` }, body: JSON.stringify({ Username: acct.user, Pw: acct.pass }) });
+  } catch { return json({ ok: false, error: "Jellyfin isn't answering right now." }, 502); }
+  if (!r.ok) return json({ ok: false, error: "Jellyfin wouldn't sign that account in (" + r.status + ")." }, 502);
+  const d = await r.json();
+  return json({ ok: true, token: d.AccessToken, userId: d.User?.Id, name: d.User?.Name }, 200);
 }
 
 // Autopilot: the Worker keeps its settings and log in KV and wakes Homebase on a schedule.
@@ -296,6 +322,9 @@ export default {
     }
     if (request.headers.get("x-homebase-service") === "mclogin") {
       return mcLogin(request, env);
+    }
+    if (request.headers.get("x-homebase-service") === "screenlogin") {
+      return screenLogin(request, env);
     }
     if (request.headers.get("x-homebase-service") === "glances") {
       return glances(request, env, new URL(request.url).pathname.replace(/^\/+/, ""));
