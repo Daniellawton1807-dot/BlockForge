@@ -1,148 +1,202 @@
-// Multiview: past broadcasts (VODs). A picker for a channel's recent broadcasts, and VOD sync:
-// every VOD knows when it was recorded (created_at), so all VOD tiles are lined up by real-world time.
-// A tile shows moment W at position  pos = W - start + off  (off = the tile's own nudge, in seconds).
+// Multiview: past broadcasts (VODs). A picker for a channel's recent broadcasts, and VOD sync.
+// Like Pitwall: one MAIN broadcast, the others follow it. Every VOD knows when it was recorded (created_at),
+// so followers are lined up by real-world time. A tile shows moment W at position  pos = W - start + off,
+// where off is that tile's own nudge. Nudging a follower moves only that follower; nudging the main moves the
+// main and its offset together, so the moment everyone else shows stays put.
+// Twitch's embed has no playback-speed control, so drift is fixed with seeks. Each follower learns how long its
+// seeks take to land (lag) and aims that far ahead, so corrections don't keep overshooting.
 
 const vnum = f => { try { const v = f(); return typeof v === 'number' && isFinite(v) ? v : null; } catch { return null; } };
 const vodOff = store.get('vodoff', {});
 if (S.vodSync === undefined) S.vodSync = store.get('vodsync', true);
-S.vodLeader = null;
+S.vodMain = null;
 let barDragging = false;
+const SEEK_AT = 0.3;      // seconds of drift before a follower is corrected (two readings in a row)
+const STEP_MS = 1000;
 
 const parseDur = s => { const m = /(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?/.exec(s || '') || []; return (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0); };
 const hms = x => { x = Math.max(0, Math.floor(x)); const h = Math.floor(x / 3600), m = Math.floor(x / 60) % 60, s = x % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
+const fmtOff = o => (o > 0 ? '+' : o < 0 ? '−' : '') + Math.abs(o).toFixed(Number.isInteger(o) ? 0 : 1) + 's';
 function vodTiles() { return tiles.filter(t => t.vod && t.start); }
-function curOf(t) { return vnum(() => t.player.getCurrentTime()); }
-function wallOf(t) { const c = curOf(t); return c == null ? null : t.start + c - (t.off || 0); }
-function leaderOf() {
-  const all = vodTiles(), v = all.filter(t => !t.outside).length ? all.filter(t => !t.outside) : all;
-  return v.find(t => t.ch === S.vodLeader) || v.find(t => !t.muted) || v[0] || null;
+// Twitch only reports the position every so often; estimate between reports so comparisons are fair.
+function curOf(t) {
+  const raw = vnum(() => t.player.getCurrentTime());
+  if (raw == null) return null;
+  const now = performance.now();
+  if (raw !== t.rawPos) { t.rawPos = raw; t.rawAt = now; }
+  return t.paused ? raw : raw + Math.min(1.5, (now - t.rawAt) / 1000);
 }
-function busy(t) { return (t.ourSeek || 0) > Date.now(); }
+function wallOf(t) { const c = curOf(t); return c == null ? null : t.start + c - (t.off || 0); }
+function mainOf() {
+  const v = vodTiles();
+  let m = v.find(t => t.ch === S.vodMain);
+  if (!m && v.length) { m = v[0]; S.vodMain = m.ch; v.forEach(paint); }
+  return m || null;
+}
+const leaderOf = mainOf;
+function busy(t) { return (t.settleUntil || 0) > Date.now(); }
+function seekTile(t, pos) {
+  t.settleUntil = Date.now() + 4000; t.seekedAt = Date.now(); t.awaitPlay = true;
+  t.player.seek(Math.max(0, pos));
+  t.rawPos = null;
+}
+function targetPos(t, W) { return W - t.start + (t.off || 0); }
+function outsideRange(t, pos) { return pos < 0 || pos > t.len - 2; }
+// Put a follower on moment W (aiming ahead by its learned seek lag when playing).
+function placeAt(t, W, play) {
+  const pos = targetPos(t, W);
+  if (outsideRange(t, pos)) { if (!t.outside) { t.outside = true; t.player.pause(); paint(t); } return; }
+  if (t.outside) { t.outside = false; paint(t); }
+  seekTile(t, pos + (play ? (t.lag || 0) : 0));
+  if (play) { t.justSeeked = true; t.player.play(); } else t.player.pause();
+}
 
 function vodOnInfo(t) {
   t.start = Date.parse(t.info.created_at) / 1000;
   t.len = parseDur(t.info.duration);
   t.off = vodOff[t.vod] || 0;
+  t.lag = 0;
   t.needAlign = true;
+  mainOf();
   vodBarUpdate(true);
+  tiles.forEach(paint);
 }
-// When a new VOD starts playing, put it at the same moment as the others.
+// The main paused (by any button, including Twitch's own): pause the others at once.
+// A follower paused for any other reason (ad, buffering, a hiccup) while the main plays: start it again.
+function vodOnPause(t) {
+  if (!S.vodSync || vodTiles().length < 2) return;
+  const M = mainOf();
+  if (t === M) { vodTiles().forEach(o => { if (o !== M && !o.paused) o.player.pause(); }); vodBarUpdate(); return; }
+  setTimeout(() => { if (tiles.includes(t) && t.paused && M && !M.paused && !t.outside && S.vodSync) t.player.play(); }, 500);
+}
 function vodOnPlaying(t) {
+  if (t.awaitPlay) { t.awaitPlay = false; t.settleUntil = Date.now() + 900; }   // seek finished; let it settle a moment
+  const Mn = mainOf();
+  // The main started playing again: the others copy it.
+  if (t === Mn && S.vodSync) vodTiles().forEach(o => { if (o !== Mn && o.paused && !o.outside) o.player.play(); });
   if (!t.needAlign || !t.start) return;
   t.needAlign = false;
-  if (!S.vodSync) return;
-  const L = leaderOf();
-  if (!L || L === t) return;
-  const W = wallOf(L);
-  if (W != null) placeAt(t, W, !L.paused);
+  const M = mainOf();
+  if (!S.vodSync || !M || M === t) return;
+  const W = wallOf(M);
+  if (W != null) placeAt(t, W, !M.paused);
 }
-// Scrubbing a VOD with Twitch's own controls makes it the one the others follow.
+// Scrubbing the main with Twitch's own bar: the others follow. Scrubbing a follower: it goes back in line.
 function vodOnSeek(t) {
   if (busy(t) || !S.vodSync) return;
-  if (t.outside) { t.outside = false; t.player.play(); paint(t); }
-  S.vodLeader = t.ch;
-  setTimeout(syncNow, 700);
-}
-function seekTile(t, pos) { t.ourSeek = Date.now() + 2500; t.player.seek(Math.max(0, pos)); }
-function placeAt(t, W, play) {
-  const pos = W - t.start + (t.off || 0);
-  if (pos < 0 || pos > t.len - 2) {
-    if (!t.outside) { t.outside = true; t.player.pause(); paint(t); }
-    return;
-  }
+  const M = mainOf();
+  if (t === M) { setTimeout(syncNow, 700); return; }
   if (t.outside) { t.outside = false; paint(t); }
-  seekTile(t, pos);
-  if (play) t.player.play(); else t.player.pause();
+  setTimeout(() => { const W = M && wallOf(M); if (W != null) placeAt(t, W, !M.paused); }, 700);
 }
 function syncNow() {
-  const L = leaderOf(); if (!L) return;
-  const W = wallOf(L); if (W == null) return;
-  vodTiles().forEach(t => { if (t !== L) placeAt(t, W, !L.paused); });
+  const M = mainOf(); if (!M) return;
+  const W = wallOf(M); if (W == null) return;
+  vodTiles().forEach(t => { if (t !== M) placeAt(t, W, !M.paused); });
   vodBarUpdate();
 }
-// Jump every VOD by the same amount (keeps them in step).
+function setMain(t) {
+  if (!t || !t.vod) return;
+  S.vodMain = t.ch;
+  tiles.forEach(paint);
+  vodBarUpdate();
+  toast(nameOf((t.info || {}).user_login || '') + ' is now the main stream; the others follow it');
+}
+// Jump: move the main, the others follow.
 function vodJump(d) {
   const v = vodTiles(); if (!v.length) return;
   if (!S.vodSync) { v.forEach(t => { const c = curOf(t); if (c != null) seekTile(t, c + d); }); return; }
-  const L = leaderOf(), W = wallOf(L);
-  if (W == null) return;
-  vodSeekTo(W + d);
-  toast((d > 0 ? '+' : '−') + Math.abs(d) + 's on ' + (v.length > 1 ? 'all past broadcasts' : 'the past broadcast'));
+  const M = mainOf(), c = curOf(M);
+  if (c == null) return;
+  seekTile(M, c + d);
+  const W = M.start + c + d - (M.off || 0);
+  v.forEach(t => { if (t !== M) placeAt(t, W, !M.paused); });
+  vodBarUpdate();
+  toast((d > 0 ? '+' : '−') + Math.abs(d) + 's');
 }
 function vodSeekTo(W) {
-  const L = leaderOf(); const play = L && !L.paused;
-  vodTiles().forEach(t => placeAt(t, W, play));
+  const M = mainOf(); if (!M) return;
+  seekTile(M, Math.max(0, Math.min(M.len - 2, targetPos(M, W))));
+  if (S.vodSync) vodTiles().forEach(t => { if (t !== M) placeAt(t, W, !M.paused); });
   vodBarUpdate();
 }
 function vodPlayPause() {
   const v = vodTiles(); if (!v.length) return;
-  const L = leaderOf(), pause = !L.paused;
-  v.forEach(t => { if (t.outside) return; pause ? t.player.pause() : t.player.play(); t.paused = pause; paint(t); });
-  if (!pause) setTimeout(syncNow, 1200);
+  const M = mainOf(), pause = !M.paused;
+  (S.vodSync ? v : [M]).forEach(t => { if (t.outside) return; pause ? t.player.pause() : t.player.play(); t.paused = pause; paint(t); });
+  if (!pause && S.vodSync) setTimeout(syncNow, 1200);
   vodBarUpdate();
 }
-// Pausing one synced VOD pauses them all.
+// Pausing any synced VOD pauses them all.
 const togglePauseSingle = togglePause;
 togglePause = function (t) {
-  if (t.vod && S.vodSync && vodTiles().length > 1) { S.vodLeader = t.ch; vodPlayPause(); }
+  if (t.vod && S.vodSync && vodTiles().length > 1) vodPlayPause();
   else togglePauseSingle(t);
 };
+// Nudge only this stream (0.5 s, or 1 s with Shift).
 function nudge(t, d) {
-  t.off = (t.off || 0) + d;
+  t.off = Math.round(((t.off || 0) + d) * 10) / 10;
   vodOff[t.vod] = t.off; store.set('vodoff', vodOff);
-  const c = curOf(t);
-  if (c != null) seekTile(t, c + d);
+  const M = mainOf(), c = curOf(t);
+  if (t === M || !S.vodSync) { if (c != null) seekTile(t, c + d); }      // main: it and its offset move together, so W stays
+  else { const W = wallOf(M); if (W != null) placeAt(t, W, !M.paused); else if (c != null) seekTile(t, c + d); }
   paint(t);
-  toast(`${nameOf((t.info || {}).user_login || '')}: ${t.off > 0 ? '+' : ''}${t.off}s`);
+  toast(`${nameOf((t.info || {}).user_login || '')}: offset ${fmtOff(t.off)}`);
 }
 
-// Keep them together: every 2 s, pull any VOD that has drifted more than 1.5 s back in line.
+// Followers check in once a second. Two readings in a row over the limit are needed before a seek (Twitch's
+// position reports are a little noisy), and each correction teaches the tile how far ahead to aim next time.
 setInterval(() => {
   vodBarUpdate();
   if (!S.vodSync || document.hidden) return;
   const v = vodTiles(); if (v.length < 2) return;
-  const L = leaderOf(); if (!L || busy(L)) return;
-  if (L.paused) { v.forEach(t => { if (t !== L && !t.paused && !t.outside) { t.player.pause(); } }); return; }
-  const W = wallOf(L); if (W == null) return;
+  const M = mainOf(); if (!M || busy(M)) return;
+  if (M.paused) { v.forEach(t => { if (t !== M && !t.paused && !t.outside) t.player.pause(); }); return; }
+  const W = wallOf(M); if (W == null) return;
   for (const t of v) {
-    if (t === L || busy(t)) continue;
-    const pos = W - t.start + (t.off || 0);
-    if (pos < 0 || pos > t.len - 2) { if (!t.outside) { t.outside = true; t.player.pause(); paint(t); } continue; }
-    if (t.outside) { t.outside = false; paint(t); seekTile(t, pos); t.player.play(); continue; }
-    const c = curOf(t);
-    if (c == null) continue;
-    if (Math.abs(c - pos) > 1.5) seekTile(t, pos);
-    if (t.paused) t.player.play();
+    if (t === M || busy(t)) continue;
+    const pos = targetPos(t, W);
+    if (outsideRange(t, pos)) { if (!t.outside) { t.outside = true; t.player.pause(); paint(t); } continue; }
+    if (t.outside) { t.outside = false; paint(t); placeAt(t, W, true); continue; }
+    if (t.paused) { t.player.play(); continue; }
+    const c = curOf(t); if (c == null) continue;
+    const err = c - pos;                       // positive: this follower is ahead
+    if (t.justSeeked) { t.lag = Math.max(0, Math.min(4, (t.lag || 0) - err * 0.8)); t.justSeeked = false; }
+    if (Math.abs(err) > SEEK_AT) {
+      t.over = (t.over || 0) + 1;
+      if (t.over >= 2 || Math.abs(err) > 3) { t.over = 0; t.justSeeked = true; seekTile(t, pos + (t.lag || 0)); }
+    } else t.over = 0;
+    t.drift = err;
   }
-}, 2000);
+}, STEP_MS);
 
 /* ---------- Sync bar ---------- */
 function vodBarUpdate(rebuild) {
   const v = vodTiles();
-  const bar = $('#syncBar');
   const had = document.body.classList.contains('has-vods');
   document.body.classList.toggle('has-vods', v.length > 0);
   if (had !== (v.length > 0)) [50, 400].forEach(ms => setTimeout(layout, ms));
   if (!v.length) return;
-  const L = leaderOf(), W = L && wallOf(L);
+  const M = mainOf(), W = M && wallOf(M);
   const min = Math.min(...v.map(t => t.start - (t.off || 0))), max = Math.max(...v.map(t => t.start - (t.off || 0) + t.len));
   const range = $('#sbRange');
   range.min = Math.floor(min); range.max = Math.ceil(max);
   if (W != null && !barDragging) range.value = W;
   $('#sbTime').textContent = W != null ? new Date(W * 1000).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '–';
-  $('#sbPos').textContent = L && curOf(L) != null ? hms(curOf(L)) + ' / ' + hms(L.len) : '';
-  $('#sbPlay').innerHTML = L && !L.paused ? ICON.pause : ICON.play;
+  $('#sbPos').textContent = M && curOf(M) != null ? (v.length > 1 ? 'Main: ' + nameOf((M.info || {}).user_login || '') + ' · ' : '') + hms(curOf(M)) + ' / ' + hms(M.len) : '';
+  $('#sbPlay').innerHTML = M && !M.paused ? ICON.pause : ICON.play;
   $('#sbSync').classList.toggle('on', S.vodSync);
   $('#sbSync').style.display = v.length > 1 ? '' : 'none';
-  $('#sbSync').title = S.vodSync ? 'Synced by the time they were recorded. Click to unlink' : 'Not synced. Click to line them up by real time';
+  $('#sbSync').title = S.vodSync ? 'The others follow the main stream. Click to let each play on its own' : 'Not synced. Click to make the others follow the main stream';
 }
 $('#sbPlay').onclick = vodPlayPause;
 document.querySelectorAll('#syncBar [data-j]').forEach(b => { b.onclick = () => vodJump(+b.dataset.j); });
 $('#sbRange').addEventListener('input', () => { barDragging = true; $('#sbTime').textContent = new Date($('#sbRange').value * 1000).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }); });
-$('#sbRange').addEventListener('change', () => { barDragging = false; if (S.vodSync) vodSeekTo(+$('#sbRange').value); else { const L = leaderOf(); if (L) placeAt(L, +$('#sbRange').value, !L.paused); } });
+$('#sbRange').addEventListener('change', () => { barDragging = false; vodSeekTo(+$('#sbRange').value); });
 $('#sbSync').onclick = () => {
   S.vodSync = !S.vodSync; store.set('vodsync', S.vodSync);
-  if (S.vodSync) { syncNow(); toast('Past broadcasts synced by real time'); } else toast('Sync off: each one plays on its own');
+  if (S.vodSync) { syncNow(); toast('Synced: the others follow the main stream'); } else toast('Sync off: each one plays on its own');
+  tiles.forEach(paint);
   vodBarUpdate();
 };
 
@@ -191,7 +245,7 @@ function replaceOrAdd(old, ch) {
   if (old) removeStream(old);
   if (!addStream(ch, true)) return;
   if (idx >= 0) { const t = tiles.pop(); tiles.splice(idx, 0, t); afterChange(); }
-  toast('Playing the past broadcast' + (vodTiles().length > 1 && S.vodSync ? ', synced with the others' : ''));
+  toast('Playing the past broadcast' + (vodTiles().length > 1 && S.vodSync ? ', following the main stream' : ''));
 }
 
 vodBarUpdate(true);

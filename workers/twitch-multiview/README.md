@@ -6,7 +6,7 @@ Static files served by a Cloudflare Worker with static assets:
 
 - `public/index.html` markup, `public/app.css` styles
 - `public/watch.js` the watching side: tiles (live channels and `vod-<id>` past broadcasts), layouts, mixer, chat, groups, sign-in, search suggestions
-- `public/vod.js` past broadcasts: the picker (offline tiles, ⟲ button) and VOD sync. Each VOD's `created_at` gives its real start time, so tiles are lined up by wall-clock time (`pos = W - start + offset`); a 2 s loop corrects drift over 1.5 s, scrubbing one with Twitch's own bar makes it the leader, ±1s nudges are saved per VOD (`mv-vodoff`)
+- `public/vod.js` past broadcasts: the picker (offline tiles, ⟲ button) and VOD sync, modelled on Pitwall (`~/f1/web/app/sync.js`): one MAIN broadcast (★ to change), followers lined up by real time from `created_at` (`pos = W - start + offset`). A 1 s loop seeks a follower after two readings over 0.3 s, aiming ahead by a learned seek lag (no playback-rate API in the Twitch embed). Nudges ±0.5 s (Shift 1 s) move only that tile (the main moves with its offset). Main pause/play is copied at once; followers that pause by themselves restart. Offsets saved per VOD (`mv-vodoff`)
 - `public/home.js` the browse side: hash routes `#/`, `#/browse`, `#/browse/live`, `#/game/<id>`, `#/channel/<login>`, `#/search/<q>`, `#/following`, `#/watch`, plus the mini-player
 - Bump the `?v=` tags in index.html when changing css/js.
 Uses the official Twitch embed player, "Sign in with Twitch" in the browser (implicit flow, public client id only, no secret),

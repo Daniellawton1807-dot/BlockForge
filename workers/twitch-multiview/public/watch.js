@@ -13,6 +13,7 @@ const ICON = {
   focus: '<svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>',
   close: '<svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  star: '<svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg>',
   history: '<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>',
   twitch: '<svg viewBox="0 0 24 24"><path d="M4 3 3 7v12h4v3h3l3-3h4l5-5V3zM20 13l-3 3h-4l-3 3v-3H7V5h13z" fill="currentColor" stroke="none"/><path d="M11 8v4M16 8v4"/></svg>',
 };
@@ -167,7 +168,7 @@ function addStream(ch, quiet) {
         <button class="ib" data-a="pp" title="Pause / play">${ICON.pause}</button>
         <div class="vol"><button class="ib" data-a="mute" title="Mute / unmute">${ICON.mute}</button><input type="range" min="0" max="100" step="1" aria-label="Volume for ${ch}"></div>
         ${ch.startsWith('vod-')
-          ? `<button class="ib opt nudge" data-a="nudge" data-d="-1" title="Move this one 1 second back">−1s</button><button class="ib opt nudge" data-a="nudge" data-d="1" title="Move this one 1 second ahead">+1s</button>`
+          ? `<button class="ib opt mainbtn" data-a="main" title="Make this the main stream (the others follow it)">${ICON.star}</button><button class="ib opt nudge" data-a="nudge" data-d="-0.5" title="Move only this one back 0.5 s (Shift: 1 s)">−0.5</button><button class="ib opt nudge" data-a="nudge" data-d="0.5" title="Move only this one ahead 0.5 s (Shift: 1 s)">+0.5</button>`
           : `<button class="ib opt" data-a="vods" title="Past broadcasts">${ICON.history}</button>`}
         <button class="ib opt" data-a="focus" title="Make big">${ICON.focus}</button>
         <button class="ib" data-a="rm" title="Remove">${ICON.close}</button>
@@ -188,7 +189,7 @@ function addStream(ch, quiet) {
   t.player.addEventListener(P.OFFLINE, () => { t.playerLive = false; paint(t); });
   t.player.addEventListener(P.PLAYING, () => { t.paused = false; t.playerLive = true; paint(t); if (t.vod) vodOnPlaying(t); });
   if (t.vod) t.player.addEventListener(P.SEEK, () => vodOnSeek(t));
-  t.player.addEventListener(P.PAUSE, () => { t.paused = true; paint(t); });
+  t.player.addEventListener(P.PAUSE, () => { t.paused = true; paint(t); if (t.vod && typeof vodOnPause === 'function') vodOnPause(t); });
   wireTile(t);
   paint(t);
   remember(ch);
@@ -208,7 +209,8 @@ function wireTile(t) {
     if (a === 'mute') setMuted(t, !t.muted);
     if (a === 'focus') setFocus(t);
     if (a === 'rm') removeStream(t, true);
-    if (a === 'nudge') nudge(t, +b.dataset.d);
+    if (a === 'nudge') nudge(t, +b.dataset.d * (e.shiftKey ? 2 : 1));
+    if (a === 'main') setMain(t);
     if (a === 'vods') { e.stopPropagation(); openVods(t.ch, t); }
   });
   el.querySelector('.offbtn').addEventListener('click', e => { e.stopPropagation(); openVods(t.ch, t); });
@@ -235,7 +237,7 @@ function paint(t) {
   el.querySelector('.dot').style.display = users[owner] ? 'none' : '';
   el.querySelector('.dot').className = 'dot' + (on ? ' live' : '');
   el.querySelector('.nm b').textContent = v ? nameOf(v.user_login) + ' · Past broadcast' : t.vod ? 'Past broadcast' : nameOf(t.ch);
-  el.querySelector('.meta').textContent = v ? [v.duration.replace(/(\d+)h(\d+)m(\d+)s/, (_, h, m, s) => `${h}:${m.padStart(2, '0')}:${s.padStart(2, '0')}`), new Date(v.created_at).toLocaleDateString(), t.off ? 'offset ' + (t.off > 0 ? '+' : '') + t.off + 's' : ''].filter(Boolean).join(' · ') : info ? [info.game, info.viewers != null ? kfmt(info.viewers) + ' watching' : '', info.started ? up(info.started) : ''].filter(Boolean).filter(Boolean).join(' · ') : (on === false ? 'Offline' : '');
+  el.querySelector('.meta').textContent = v ? [v.duration.replace(/(\d+)h(\d+)m(\d+)s/, (_, h, m, s) => `${h}:${m.padStart(2, '0')}:${s.padStart(2, '0')}`), new Date(v.created_at).toLocaleDateString(), t.off ? 'offset ' + (typeof fmtOff === 'function' ? fmtOff(t.off) : t.off + 's') : ''].filter(Boolean).join(' · ') : info ? [info.game, info.viewers != null ? kfmt(info.viewers) + ' watching' : '', info.started ? up(info.started) : ''].filter(Boolean).filter(Boolean).join(' · ') : (on === false ? 'Offline' : '');
   el.querySelector('.ttl').textContent = v ? v.title : info ? info.title : '';
   el.querySelector('.who').title = (info ? info.title + '\n' : '') + 'Drag onto another stream to swap · click to make big';
   el.querySelector('[data-a="pp"]').innerHTML = t.paused ? ICON.play : ICON.pause;
@@ -246,6 +248,7 @@ function paint(t) {
   el.classList.toggle('offline', on === false);
   el.classList.toggle('paused', t.paused && on !== false);
   el.classList.toggle('outside', !!t.outside);
+  el.classList.toggle('vmain', !!t.vod && S.vodMain === t.ch && S.vodSync !== false && typeof vodTiles === 'function' && vodTiles().length > 1);
   el.querySelector('.badge').textContent = t.outside ? 'Not streaming at this moment' : on === false ? 'Offline' : t.paused ? 'Paused' : '';
   if ($('#popMixer').classList.contains('open')) renderMixer();
 }

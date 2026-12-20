@@ -368,3 +368,11 @@ body.theatre #syncBar { opacity:0; transition:opacity .2s; } body.theatre #syncB
 .sbt small { font-size:11px; color:var(--ink-3); font-variant-numeric:tabular-nums; }
 #sbRange { flex:1; min-width:60px; accent-color:var(--acc); }
 @media (max-width:760px) { body.view-watch.has-vods.chat #stage { bottom:calc(48vh + 56px); } body.chat #syncBar { right:0; bottom:48vh; } .sb.wide, .sbt small { display:none; } .sbt b { font-size:12px; } .sb.sync span { display:none; } #syncBar { gap:4px; padding:0 8px; } }
+
+/* Main stream (the one the other past broadcasts follow) */
+.tile.vmain { box-shadow:0 0 0 2px var(--warn), 0 8px 30px rgba(255,180,84,.18); }
+.tile.vmain.audio { box-shadow:0 0 0 2px var(--warn), 0 0 0 4px var(--acc); }
+.tile.vmain .nm b::after { content:"MAIN"; margin-left:8px; font-size:10px; font-weight:800; letter-spacing:.5px; color:#1a1206; background:var(--warn); padding:1px 6px; border-radius:5px; vertical-align:2px; }
+.tile.vmain .mainbtn { display:none; }
+body:not(.has-vods) .mainbtn { display:none; }
+.tile .mainbtn { color:var(--warn); }
