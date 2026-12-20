@@ -6,6 +6,7 @@ Static files served by a Cloudflare Worker with static assets:
 
 - `public/index.html` markup, `public/app.css` styles
 - `public/watch.js` the watching side: tiles (live channels and `vod-<id>` past broadcasts), layouts, mixer, chat, groups, sign-in, search suggestions
+- `public/vod.js` past broadcasts: the picker (offline tiles, ⟲ button) and VOD sync. Each VOD's `created_at` gives its real start time, so tiles are lined up by wall-clock time (`pos = W - start + offset`); a 2 s loop corrects drift over 1.5 s, scrubbing one with Twitch's own bar makes it the leader, ±1s nudges are saved per VOD (`mv-vodoff`)
 - `public/home.js` the browse side: hash routes `#/`, `#/browse`, `#/browse/live`, `#/game/<id>`, `#/channel/<login>`, `#/search/<q>`, `#/following`, `#/watch`, plus the mini-player
 - Bump the `?v=` tags in index.html when changing css/js.
 Uses the official Twitch embed player, "Sign in with Twitch" in the browser (implicit flow, public client id only, no secret),
