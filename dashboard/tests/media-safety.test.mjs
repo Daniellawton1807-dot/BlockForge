@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { onRequest as healthRequest } from "../functions/api/health.js";
 import { onRequest as manageRequest } from "../functions/api/media/manage.js";
 import { sessionCookie } from "../functions/_utils/downloads-auth.js";
-import { fixQueueItem } from "../functions/_utils/autopilot.js";
+import { fixQueueItem, retryAfterFailure } from "../functions/_utils/autopilot.js";
+import { arrService } from "../functions/_utils/arr.js";
 
 const jsonResponse = (body, status = 200) => new Response(body == null ? null : JSON.stringify(body), {
   status,
@@ -106,8 +107,8 @@ async function exactEpisodeDeletion() {
     const path = new URL(request.url).pathname;
     if (path.endsWith("/series/10")) return jsonResponse({ id: 10 });
     if (path.endsWith("/episode")) return jsonResponse([{ id: 101, seriesId: 10, episodeFileId: 33, hasFile: true }]);
+    if (path.endsWith("/episodefile/33") && request.method === "DELETE") return new Response(null, { status: 200 });   // as Sonarr really answers: 200, empty
     if (path.endsWith("/episodefile/33")) return jsonResponse({ id: 33, seriesId: 10, episodeIds: [101] });
-    if (path.endsWith("/episodefile/33") && request.method === "DELETE") return jsonResponse(null, 204);
     return jsonResponse(null, 204);
   });
   assert.equal(response.status, 200);
@@ -122,7 +123,7 @@ async function confirmedSeriesDeletion() {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname.endsWith("/series/10")) return jsonResponse({ id: 10 });
     if (request.method === "GET" && url.pathname.endsWith("/episodefile")) return jsonResponse([{ id: 33, seriesId: 10 }]);
-    if (request.method === "DELETE") { deletes.push(url.pathname + url.search); return jsonResponse(null, 204); }
+    if (request.method === "DELETE") { deletes.push(url.pathname + url.search); return new Response(null, { status: 200 }); }
     return jsonResponse({}, 404);
   });
   assert.equal(response.status, 200);
@@ -152,33 +153,49 @@ async function oneTapQueueFixes() {
   assert.ok(calls.includes("POST /api/v3/command"), "searches the whole pack again");
 }
 
-async function takenDownReleasesDontUseUpRetries() {
+// Autopilot's own retries stop at a limit (releases taken down from Usenet don't count towards it, but have their own, larger one).
+// "Find another", tapped by a person, always searches, whatever has failed before (2026-11-17).
+async function automaticRetriesAreCappedButAPersonsAreNot() {
   const failures = (missing, real) => [
     ...Array.from({ length: missing }, () => ({ eventType: "downloadFailed", date: new Date().toISOString(), data: { message: "Aborted, cannot be completed - https://sabnzbd.org/not-complete" } })),
     ...Array.from({ length: real }, () => ({ eventType: "downloadFailed", date: new Date().toISOString(), data: { message: "Unpacking failed, archive requires a password" } }))];
-  const run = async history => {
-    const searches = [];
+  const run = async (history, action) => {
+    const searches = [], blocklisted = [];
     const bridge = async request => {
       const url = new URL(request.url), path = url.pathname + url.search;
       if (path.startsWith("/api/v3/queue?")) return jsonResponse({ records: [{ id: 7, downloadId: "X", title: "Show.S01E01", seriesId: 1, episodeId: 11, episode: { seasonNumber: 1, episodeNumber: 1 }, series: { title: "Show" } }] });
       if (path.startsWith("/api/v3/history")) return jsonResponse({ records: history });
-      if (request.method === "POST") searches.push(path);
-      return request.method === "DELETE" ? new Response(null, { status: 200 }) : jsonResponse({});
+      if (request.method === "POST") searches.push(await request.json());
+      if (request.method === "DELETE") { blocklisted.push(path); return new Response(null, { status: 200 }); }   // as Sonarr answers: 200, empty
+      return jsonResponse({});
     };
-    const message = await fixQueueItem({ ...sessionEnv, ARR_BRIDGE: { fetch: bridge } }, "sonarr-daniel", 7, "research");
-    return { message, searched: searches.length > 0 };
+    const message = await action({ ...sessionEnv, ARR_BRIDGE: { fetch: bridge } });
+    return { message, searches, blocklisted };
   };
-  let r = await run(failures(5, 1));
-  assert.ok(r.searched, "five taken-down releases and one real failure still retry");
+  const automatic = env => retryAfterFailure(env, arrService("sonarr-daniel"), 11);
+  const byHand = env => fixQueueItem(env, "sonarr-daniel", 7, "research");
+  const search = [{ name: "EpisodeSearch", episodeIds: [11] }];
+
+  let r = await run(failures(5, 1), automatic);
+  assert.deepEqual(r.searches, search, "five taken-down releases and one real failure still retry");
   assert.match(r.message, /attempt 2 of 3; 5 taken-down releases not counted/);
-  r = await run(failures(0, 3));
-  assert.equal(r.searched, false, "three real failures rest");
-  r = await run(failures(10, 0));
-  assert.equal(r.searched, false, "ten taken-down releases rest too");
+  r = await run(failures(0, 3), automatic);
+  assert.deepEqual(r.searches, [], "three real failures rest");
+  assert.match(r.message, /3 releases that have failed, so it's resting/);
+  r = await run(failures(10, 0), automatic);
+  assert.deepEqual(r.searches, [], "ten taken-down releases rest too");
+  assert.match(r.message, /taken down from Usenet, so it's resting/);
+
+  for (const history of [failures(0, 0), failures(0, 3), failures(10, 0)]) {
+    r = await run(history, byHand);
+    assert.deepEqual(r.searches, search, "asked for by a person: always searches");
+    assert.ok(r.blocklisted.length === 1 && r.blocklisted[0].includes("blocklist=true"), "and the bad release is blocklisted first");
+    assert.match(r.message, /blocklisted it\. Searching for another one now/);
+  }
 }
 
 export async function runMediaSafetyTests() {
-  await takenDownReleasesDontUseUpRetries();
+  await automaticRetriesAreCappedButAPersonsAreNot();
   await oneTapQueueFixes();
   await healthStates();
   await deletionConfirmation();

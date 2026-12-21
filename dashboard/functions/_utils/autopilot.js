@@ -207,7 +207,7 @@ async function failuresOf(env, service, item) {
   const missing = failed.filter(e => MISSING_ARTICLES.test(String(e.data?.message || ""))).length;
   return { real: failed.length - missing, missing };
 }
-async function retryAfterFailure(env, service, item) {
+export async function retryAfterFailure(env, service, item) {   // exported for tests/media-safety.test.mjs
   if (!item) return "";
   const tv = service.type === "tv", { real: n, missing } = await failuresOf(env, service, item);
   if (n >= MAX_TRIES) return "That's " + n + " releases that have failed, so it's resting for now. Autopilot will search again later as more releases appear.";
