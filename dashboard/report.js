@@ -2,7 +2,7 @@
 (() => {
   const { $, el, api, errorText, gate } = Hub;
   const RULE_WORDS = { stalled: "stalled", importBlocked: "blocked imports", autoImport: "manual imports", retryFailed: "retries", research: "re-searches", upgrade: "upgrades" };
-  const gb = b => b >= 1e12 ? (b / 1e12).toFixed(1) + " TB" : Math.round(b / 1073741824) + " GB";
+  const gb = b => b >= 1099511627776 ? (b / 1099511627776).toFixed(1) + " TB" : Math.round(b / 1073741824) + " GB";
   const day = iso => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
   const when = iso => new Date(iso).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
   function stat(k, v, d, warn) { const s = el("div", "hub-stat" + (warn ? " warn" : "")); s.append(el("div", "k", k), el("div", "v", v), el("div", "d", d || "")); return s; }

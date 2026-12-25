@@ -70,7 +70,7 @@ export async function notify(env, state, { services, queue, needsYou }) {
     const media = (Array.isArray(disks) ? disks : []).filter(d => Number(d.totalSpace) > 1e12).sort((a, b) => b.totalSpace - a.totalSpace)[0];
     if (media) {
       const used = 100 * (1 - media.freeSpace / media.totalSpace);
-      if (used >= 90 && !p.diskAlert && since) out.push({ type: "disk", tag: "disk", url: "/", urgent: true, title: `Media drive ${Math.round(used)}% full`, body: `${(media.freeSpace / 1e12).toFixed(1)} TB left. Open the storage planner to free space.` });
+      if (used >= 90 && !p.diskAlert && since) out.push({ type: "disk", tag: "disk", url: "/", urgent: true, title: `Media drive ${Math.round(used)}% full`, body: `${(media.freeSpace / 1099511627776).toFixed(1)} TB left. Open the storage planner to free space.` });
       if (used >= 90) p.diskAlert = true; else if (used < 85) p.diskAlert = false;
     }
   } catch {}

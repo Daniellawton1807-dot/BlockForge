@@ -162,6 +162,8 @@ downloads get the same buttons. Rules:
   (`x-homebase-service: autopilot`, paths `state` GET/PUT and `verify`). The Worker has no public route, so only Pages reaches it.
 - The cron needs the Worker secret `AUTOPILOT_TOKEN`; without it the schedule does nothing.
 
+**Drive figures (one rule everywhere, Homebase and Jarvis):** used = size minus free, and 1 TB = 1024 GB, as Windows and Sonarr show it.
+
 **Storage planner:** drives come from Sonarr/Radarr `diskspace` (grouped by size, so `/Server`, `/movies`… are one drive);
 the forecast is the last 30 days of `downloadFolderImported` sizes. Suggestions (finished by everyone who can see it,
 not started in 90+ days, the same show in two Sonarrs, oversized) skip anything imported in the last 30 days or aired in

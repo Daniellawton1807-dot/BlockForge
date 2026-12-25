@@ -54,7 +54,7 @@ export function summariseHealth(days, from, to) {
 }
 
 const pct = (a, b) => b ? Math.round(100 * (a - b) / b) : null;
-const fmtGB = b => b >= 1e12 ? (b / 1e12).toFixed(1) + " TB" : Math.round(b / 1073741824) + " GB";
+const fmtGB = b => b >= 1099511627776 ? (b / 1099511627776).toFixed(1) + " TB" : Math.round(b / 1073741824) + " GB";
 // the plain-English lines at the top: what went well, what to look at
 export function insights(r) {
   const wins = [], worries = [], word = r.days === 7 ? "last week" : r.days === 14 ? "the 14 days before" : "the 30 days before";

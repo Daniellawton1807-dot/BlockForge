@@ -526,7 +526,7 @@
       const s = status;
       if (s.cpu != null) row("PROCESSOR", num(s.cpu, 1) + "%", s.temp != null ? num(s.temp) + "°C" : "");
       if (s.memory) row("MEMORY", s.memory.used_gb + " of " + s.memory.total_gb + " GiB", num(s.memory.percent) + "% in use");
-      if (s.storage) row("SYSTEM DISK", s.storage.free_gb + " GiB free", num(s.storage.percent) + "% used");
+      if (s.storage) row("SYSTEM DISK", s.storage.free_gb + " GB free", num(s.storage.percent) + "% used");
       if (s.network) row("NETWORK", "↓ " + num(s.network.down, 1) + "  ↑ " + num(s.network.up, 1) + " KiB/s", s.network.name || "");
       if (s.uptime) row("UPTIME", s.uptime);
       const m = s.minecraft;

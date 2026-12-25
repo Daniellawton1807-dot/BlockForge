@@ -77,14 +77,18 @@ export async function onRequest({ env, request }) {
       || filesystems[0]
       || {};
 
+    // used = size - free, the same sum as /api/storage and Jarvis: Glances' own used/percent leave out the space Linux reserves
+    const diskSize = number(disk?.size), diskFree = number(disk?.free);
+    const diskUsed = diskSize && diskFree !== null ? diskSize - diskFree : number(disk?.used);
+
     const metrics = {
       cpuPercent: number(cpu?.total),
       memoryPercent: number(mem?.percent),
       memoryUsedBytes: number(mem?.used),
       memoryTotalBytes: number(mem?.total),
-      diskPercent: number(disk?.percent),
-      diskUsedBytes: number(disk?.used),
-      diskTotalBytes: number(disk?.size),
+      diskPercent: diskSize && diskUsed !== null ? Math.round(1000 * diskUsed / diskSize) / 10 : number(disk?.percent),
+      diskUsedBytes: diskUsed,
+      diskTotalBytes: diskSize,
       diskMount: disk?.mnt_point || null
     };
 

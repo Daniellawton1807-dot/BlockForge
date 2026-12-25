@@ -3,7 +3,7 @@
 (() => {
   const { $, el, api, gate, errorText, store } = Hub;
   const NS = "http://www.w3.org/2000/svg";
-  const gb = b => b >= 1e12 ? (b / 1e12).toFixed(1) + " TB" : b >= 1e10 ? Math.round(b / 1073741824) + " GB" : (b / 1073741824).toFixed(1) + " GB";
+  const gb = b => b >= 1099511627776 ? (b / 1099511627776).toFixed(1) + " TB" : b >= 1e10 ? Math.round(b / 1073741824) + " GB" : (b / 1073741824).toFixed(1) + " GB";
   const hrs = m => m >= 90 ? (m / 60).toFixed(m >= 600 ? 0 : 1) + " h" : Math.round(m) + " min";
   const mbit = b => (b * 8 / 1e6).toFixed(b * 8 / 1e6 >= 100 ? 0 : 1) + " Mbit/s";
   const dayName = (d, long) => new Date(d + "T12:00:00Z").toLocaleDateString(undefined, { weekday: long ? "long" : "short", timeZone: "UTC" });
