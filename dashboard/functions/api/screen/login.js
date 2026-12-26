@@ -3,9 +3,10 @@ import { json, mcSession, readJsonBody, validRequestOrigin } from "../../_utils/
 // The Screen Player's "sign in with your Homebase login" (Daniel, 2026-12-20): a friend signs in with the login they use for the Minecraft
 // page and gets their own Jellyfin account on the Screen Player, without ever seeing its password. The bridge Worker checks the login
 // (with the Minecraft page's limit on wrong guesses) and signs that account in to Jellyfin; the page keeps the token like any Jellyfin sign-in.
+// No origin check on a name and password (Daniel, 2026-12-26): the in-game browser doesn't always send the header it needs, and Aaron was refused with
+// the right password. Safe without it: the password is still needed, wrong tries are limited, no cookie is set, and other sites can't read the answer.
 export async function onRequest({ request, env }) {
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405, { allow: "POST" });
-  if (!validRequestOrigin(request)) return json({ error: "Request origin could not be verified." }, 403);
   let body;
   try { body = await readJsonBody(request); } catch { return json({ error: "Could not read the sign-in." }, 400); }
   const username = typeof body?.username === "string" ? body.username.slice(0, 512) : "";
@@ -13,6 +14,7 @@ export async function onRequest({ request, env }) {
   // Already signed in on the Minecraft page in this browser: use that instead of asking again (2026-12-26). Only the signed cookie says who it is.
   let sessionUser = "";
   if (body?.session === true) {
+    if (!validRequestOrigin(request)) return json({ error: "Not signed in on the dashboard." }, 401);   // the cookie shortcut stays for this site's own pages
     const mc = await mcSession(request, env);
     if (!mc?.user) return json({ error: "Not signed in on the dashboard." }, 401);
     sessionUser = mc.user;
