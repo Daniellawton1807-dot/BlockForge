@@ -16,11 +16,13 @@ const JF = (() => {
   }
   // A friend's Homebase login (the one for the Minecraft page) first: it opens their own Jellyfin account through Homebase (2026-12-20).
   // Tried before Jellyfin, so a Homebase password is never counted as a wrong Jellyfin one. Anyone else falls through to Jellyfin as before.
+  let homebaseSaid = "";
   async function homebaseLogin(name, pw) {
-    let r;
+    let r; homebaseSaid = "";
     try { r = await fetch("/api/screen/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: name, password: pw, device: deviceId() }) }); }
     catch { return null; }
     if (r.status === 429) throw new Error("Too many wrong tries. Wait 15 minutes and try again.");
+    if (r.status === 403 || r.status >= 500) homebaseSaid = (await r.json().catch(() => ({}))).error || "";   // the login may be right but something else is wrong: say so if Jellyfin refuses it too
     if (!r.ok) return null;   // not a Homebase login: try Jellyfin
     const d = await r.json().catch(() => null);
     if (!d || !d.token) return null;
@@ -31,7 +33,7 @@ const JF = (() => {
     const viaHomebase = await homebaseLogin(name, pw);
     if (viaHomebase) return viaHomebase;
     const r = await fetch(BASE + "/Users/AuthenticateByName", { method: "POST", headers: { "Authorization": header(), "Content-Type": "application/json" }, body: JSON.stringify({ Username: name, Pw: pw }) });
-    if (r.status === 401 || r.status === 400) throw new Error("Wrong name or password.");
+    if (r.status === 401 || r.status === 400) throw new Error(homebaseSaid || "Wrong name or password.");
     if (!r.ok) throw new Error("Jellyfin answered " + r.status);
     const d = await r.json();
     store.set(SK, JSON.stringify({ token: d.AccessToken, userId: d.User.Id, name: d.User.Name }));

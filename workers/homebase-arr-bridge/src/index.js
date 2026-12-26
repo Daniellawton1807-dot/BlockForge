@@ -38,7 +38,8 @@ async function mcCheck(body, env) {
   if (fails >= MC_FAIL_LIMIT) return json({ ok: false, limited: true }, 429);
   let logins = []; try { logins = JSON.parse(env.MC_LOGINS || "[]"); } catch {}
   const same = (a, b) => { const x = new TextEncoder().encode(String(a)), y = new TextEncoder().encode(String(b)); let d = x.length ^ y.length; for (let i = 0; i < Math.max(x.length, y.length); i++) d |= (x[i] || 0) ^ (y[i] || 0); return d === 0; };
-  const hit = logins.find(l => same(l.user, body?.username || "") & same(l.pass, body?.password || ""));
+  const name = v => String(v || "").trim().toLowerCase();   // capitals or a stray space in the name don't matter; the password must be exact
+  const hit = logins.find(l => same(name(l.user), name(body?.username)) & same(l.pass, body?.password || ""));
   if (!hit) {
     if (env.AUTOPILOT) await env.AUTOPILOT.put(key, String(fails + 1), { expirationTtl: MC_FAIL_WINDOW });
     return json({ ok: false }, 401);

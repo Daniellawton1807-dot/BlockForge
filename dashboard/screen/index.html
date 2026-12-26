@@ -14,7 +14,7 @@
   <span class="acct"><button type="button" id="who" title="Account">Account ▾</button><span class="acctmenu" id="acctmenu" hidden><a class="btn" id="adm" href="?admin=1" title="Hide titles from this account's Screen Player">Admin</a><button id="out" type="button">Sign out</button></span></span>
 </header>
 <main id="main"></main>
-<script src="jf.js?v=4-hb"></script>
+<script src="jf.js?v=5-hb"></script>
 <script>
 /* One address per place (home, a list, a show, a search), so the screen's sync carries everyone to the same page.
    Nothing about who is signed in is in the address. */
@@ -25,12 +25,13 @@ const link = (href, label, cls) => { const a = el("a", cls, label); a.href = hre
 function loginBox(msg) {
   $("#head").hidden = true; main.replaceChildren();
   const box = el("form", "box"); box.append(el("h1", null, "Sign in"), el("div", "note", "Use your Jellyfin login, or the Homebase login you use for the Minecraft page. Once per screen; your password is never in the page address."));
-  const u = el("input"), p = el("input"); u.type = "text"; p.type = "password"; u.name = "u"; p.name = "p"; u.autocomplete = "username";
-  box.append(el("label", null, "Name"), u, el("label", null, "Password"), p);
+  const u = el("input"), p = el("input"); u.type = "text"; p.type = "password"; u.name = "u"; p.name = "p"; u.autocomplete = "username"; u.autocapitalize = p.autocapitalize = "none"; u.spellcheck = false; u.setAttribute("autocorrect", "off");
+  const eye = el("button", null, "Show password"); eye.type = "button"; eye.style.marginTop = "10px"; eye.onclick = () => { const show = p.type === "password"; p.type = show ? "text" : "password"; eye.textContent = show ? "Hide password" : "Show password"; };
+  box.append(el("label", null, "Name"), u, el("label", null, "Password"), p, eye);
   const err = el("div", "err", msg || ""), go = el("button", "primary", "Sign in"); go.type = "submit"; go.style.marginTop = "18px"; box.append(go, err);
   const warn = el("div", "note", ""); warn.style.cssText = "margin-top:16px;padding:12px 14px;border-radius:12px;background:#3a2a10;color:#ffd9a0"; warn.hidden = true;
   warn.textContent = "Careful: this is a shared screen, so everything you type here is sent to everyone at it. Sign in on your MinePad (it's private) instead. The login is shared with the screens on this PC.";
-  box.append(warn); const check = () => { warn.hidden = !JF.onSharedScreen(); }; check(); setTimeout(check, 2500);
+  box.append(warn); const check = () => { warn.hidden = !JF.onSharedScreen(); eye.hidden = JF.onSharedScreen(); if (eye.hidden) p.type = "password"; }; check(); setTimeout(check, 2500);   // never show a password on a shared screen
   box.onsubmit = async e => { e.preventDefault(); if (JF.onSharedScreen() && !box.dataset.ok) { box.dataset.ok = "1"; err.textContent = "Press Sign in again if you really want to type your password on this shared screen."; return; } err.textContent = "Signing in…"; try { await JF.login(u.value.trim(), p.value); location.reload(); } catch (x) { err.textContent = x.message; } };
   main.append(box); u.focus();
 }
