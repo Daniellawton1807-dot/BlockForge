@@ -53,9 +53,13 @@ async function mcCheck(body, env) {
 async function screenLogin(request, env) {
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
   let body; try { body = await request.json(); } catch { return json({ error: "Bad request." }, 400); }
-  const checked = await mcCheck(body, env);
-  if (checked.status !== 200) return checked;
-  const who = String((await checked.json()).user || "").toLowerCase();
+  let who;
+  if (body?.sessionUser) who = String(body.sessionUser).trim().toLowerCase();   // Pages has already checked this browser's signed Minecraft-page cookie (2026-12-26); no public route reaches this Worker
+  else {
+    const checked = await mcCheck(body, env);
+    if (checked.status !== 200) return checked;
+    who = String((await checked.json()).user || "").trim().toLowerCase();
+  }
   let map = {}; try { map = JSON.parse(env.SCREEN_JELLYFIN || "{}"); } catch {}
   const acct = map[who];
   if (!acct) return json({ ok: false, error: "That login doesn't have a Screen Player account yet." }, 403);

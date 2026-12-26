@@ -29,7 +29,17 @@ const JF = (() => {
     store.set(SK, JSON.stringify({ token: d.token, userId: d.userId, name: d.name, via: "homebase" }));
     return session();
   }
+  // Signed in on the dashboard's Minecraft page in this browser: carry that over. Not straight after signing out here, or signing out would do nothing.
+  async function dashboardLogin() {
+    if (store.get("wd.signedout")) return null;
+    try {
+      const r = await fetch("/api/screen/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session: true, device: deviceId() }) });
+      const d = r.ok ? await r.json() : null; if (!d || !d.token) return null;
+      store.set(SK, JSON.stringify({ token: d.token, userId: d.userId, name: d.name, via: "homebase" })); return session();
+    } catch { return null; }
+  }
   async function login(name, pw) {
+    store.del("wd.signedout");
     const viaHomebase = await homebaseLogin(name, pw);
     if (viaHomebase) return viaHomebase;
     const r = await fetch(BASE + "/Users/AuthenticateByName", { method: "POST", headers: { "Authorization": header(), "Content-Type": "application/json" }, body: JSON.stringify({ Username: name, Pw: pw }) });
@@ -39,7 +49,7 @@ const JF = (() => {
     store.set(SK, JSON.stringify({ token: d.AccessToken, userId: d.User.Id, name: d.User.Name }));
     return session();
   }
-  const logout = () => store.del(SK);
+  const logout = () => { store.del(SK); store.set("wd.signedout", "1"); };
   const img = (id, h = 420, type = "Primary") => `${BASE}/Items/${id}/Images/${type}?maxHeight=${h}&quality=80`;   // pictures need no sign-in
   // what this browser can play, so Jellyfin only sends formats it can show
   const hevcMse = c => !!(window.MediaSource && MediaSource.isTypeSupported(`video/mp4; codecs="${c}"`));   // HEVC only where this PC's GPU/browser really decodes it
@@ -123,5 +133,5 @@ const JF = (() => {
   }
   setInterval(() => { if (!rws && session()) remote(); }, 4000); setTimeout(remote, 0);
   const JF = { onState: null };
-  return Object.assign(JF, { BASE, api, login, logout, session, img, can, deviceProfile, store, deviceId, ticksToMin, prefs, savePrefs, hiddenSet, hiddenSave, isHidden, isShow, isAdmin, adminUnlock, adminLock, onSharedScreen });
+  return Object.assign(JF, { BASE, api, login, dashboardLogin, logout, session, img, can, deviceProfile, store, deviceId, ticksToMin, prefs, savePrefs, hiddenSet, hiddenSave, isHidden, isShow, isAdmin, adminUnlock, adminLock, onSharedScreen });
 })();

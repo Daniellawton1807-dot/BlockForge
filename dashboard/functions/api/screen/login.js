@@ -1,4 +1,4 @@
-import { json, readJsonBody, validRequestOrigin } from "../../_utils/downloads-auth.js";
+import { json, mcSession, readJsonBody, validRequestOrigin } from "../../_utils/downloads-auth.js";
 
 // The Screen Player's "sign in with your Homebase login" (Daniel, 2026-12-20): a friend signs in with the login they use for the Minecraft
 // page and gets their own Jellyfin account on the Screen Player, without ever seeing its password. The bridge Worker checks the login
@@ -10,11 +10,18 @@ export async function onRequest({ request, env }) {
   try { body = await readJsonBody(request); } catch { return json({ error: "Could not read the sign-in." }, 400); }
   const username = typeof body?.username === "string" ? body.username.slice(0, 512) : "";
   const password = typeof body?.password === "string" ? body.password.slice(0, 512) : "";
-  if (!username || !password || !env.ARR_BRIDGE) return json({ error: "Wrong name or password." }, 401);
+  // Already signed in on the Minecraft page in this browser: use that instead of asking again (2026-12-26). Only the signed cookie says who it is.
+  let sessionUser = "";
+  if (body?.session === true) {
+    const mc = await mcSession(request, env);
+    if (!mc?.user) return json({ error: "Not signed in on the dashboard." }, 401);
+    sessionUser = mc.user;
+  }
+  if (!env.ARR_BRIDGE || (!sessionUser && (!username || !password))) return json({ error: "Wrong name or password." }, 401);
   let r;
   try {
     r = await env.ARR_BRIDGE.fetch(new Request("https://homebase-arr-bridge/screenlogin", { method: "POST", headers: { "x-homebase-service": "screenlogin", "content-type": "application/json" },
-      body: JSON.stringify({ username, password, device: String(body?.device || "").slice(0, 80), ip: request.headers.get("cf-connecting-ip") || "" }) }));
+      body: JSON.stringify({ ...(sessionUser ? { sessionUser } : { username, password }), device: String(body?.device || "").slice(0, 80), ip: request.headers.get("cf-connecting-ip") || "" }) }));
   } catch {
     return json({ error: "Couldn't check that sign-in right now." }, 502);
   }
